@@ -13,6 +13,7 @@ export interface PosProduct {
   price: number;
   track_stock: boolean;
   stock: number;
+  low_stock_threshold: number;
 }
 
 export interface PosBooking {
@@ -120,7 +121,10 @@ export default function KantinPos({
 
   function add(p: PosProduct) {
     if (p.track_stock && p.stock <= 0) return;
-    setCart((c) => ({ ...c, [p.id]: Math.min((c[p.id] ?? 0) + 1, 99) }));
+    setCart((c) => {
+      const cap = p.track_stock ? Math.min(p.stock, 99) : 99;
+      return { ...c, [p.id]: Math.min((c[p.id] ?? 0) + 1, cap) };
+    });
   }
   function sub(id: string) {
     setCart((c) => {
@@ -238,7 +242,7 @@ export default function KantinPos({
                     className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
                       out
                         ? "bg-red-100 text-red-500 dark:bg-red-950/60 dark:text-red-300"
-                        : p.stock <= 5
+                        : p.stock <= (p.low_stock_threshold || 5)
                           ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
                           : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
                     }`}

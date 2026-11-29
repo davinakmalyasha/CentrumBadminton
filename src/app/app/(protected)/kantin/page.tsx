@@ -17,7 +17,7 @@ export default async function KantinPage() {
   const [productsRes, bookingsRes] = await Promise.all([
     supabase
       .from("kantin_products")
-      .select("id,name,category,price,track_stock,stock")
+      .select("id,name,category,price,track_stock,stock,low_stock_threshold")
       .eq("is_active", true)
       .order("category")
       .order("name"),
