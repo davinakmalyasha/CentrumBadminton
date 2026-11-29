@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock, LogOut, Plus, Timer } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useActionState } from "react";
 import {
   extendBooking,
@@ -52,7 +53,22 @@ export default function LapanganTerpakai({
   const [extState, extAction, extPending] = useActionState(extendBooking, initial);
   const [relState, relAction, relPending] = useActionState(releaseBooking, initial);
 
-  const nowMin = wibNowMinutes();
+  // `sisa 0m` used to stay on screen until a full page reload. Tick every
+  // 30s so the live panel drops a booking at its end time (end is exclusive).
+  const [nowMin, setNowMin] = useState(() => wibNowMinutes());
+  useEffect(() => {
+    const tick = () => setNowMin(wibNowMinutes());
+    const timer = setInterval(tick, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
   const live = bookings.filter((b) =>
     isInPlay(b.start_time, b.end_time, b.status, nowMin)
   );
@@ -60,10 +76,10 @@ export default function LapanganTerpakai({
   const busy = extPending || relPending;
 
   return (
-    <div className="flex h-full items-start gap-4 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="flex h-full flex-col items-stretch gap-3 rounded-2xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-start sm:gap-4 dark:border-zinc-800 dark:bg-zinc-900">
       {/* How much of the day is sold. */}
       <div className="min-w-0">
-        <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
           <Timer className="h-4 w-4" aria-hidden="true" />
           Lapangan Terpakai
         </p>
@@ -76,8 +92,8 @@ export default function LapanganTerpakai({
       </div>
 
       {/* Who is on a court right now, and the two things you can do about it. */}
-      <div className="min-w-0 flex-1 border-l border-zinc-200 pl-4 dark:border-zinc-800">
-        <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+      <div className="min-w-0 flex-1 border-t border-zinc-200 pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 dark:border-zinc-800">
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
           <Clock className="h-4 w-4" aria-hidden="true" />
           Live Lapangan
           {live.length > 0 && (
@@ -115,7 +131,7 @@ export default function LapanganTerpakai({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="manager-tap inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-zinc-900 px-2 py-1 text-[11px] font-bold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                      className="manager-tap inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
                       title="Nambah 1 jam — cek slot berikutnya, hitung harga otomatis"
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
@@ -128,7 +144,7 @@ export default function LapanganTerpakai({
                       <button
                         type="submit"
                         disabled={busy}
-                        className="manager-tap inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-600 transition hover:bg-amber-50 disabled:opacity-50 dark:border-amber-900/60 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-950/40"
+                        className="manager-tap inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-600 transition hover:bg-amber-50 disabled:opacity-50 dark:border-amber-900/60 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-950/40"
                         title="Kosongkan sekarang — set selesai, uang tetap dihitung, slot jadi free"
                       >
                         <LogOut className="h-3 w-3" aria-hidden="true" />
@@ -141,7 +157,7 @@ export default function LapanganTerpakai({
                     // walk-in the button would 409. Say why instead of
                     // offering one that cannot work.
                     <span
-                      className="inline-flex min-h-[32px] items-center rounded-lg border border-zinc-200 px-2 text-[10px] font-semibold text-zinc-400 dark:border-zinc-800 dark:text-zinc-600"
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-zinc-200 px-2 text-[10px] font-semibold text-zinc-400 dark:border-zinc-800 dark:text-zinc-500"
                       title="Tandai masuk dulu untuk bisa dikosongkan lebih awal"
                     >
                       Belum masuk

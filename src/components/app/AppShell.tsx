@@ -17,6 +17,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import { useRole } from "./RoleContext";
 import ThemeToggle from "./ThemeToggle";
 import PushToggle from "./PushToggle";
+import { useModalFocus } from "./ModalFocus";
 import { drawerSections, isActivePath } from "./AppNav";
 
 export default function AppShell({
@@ -35,18 +36,36 @@ export default function AppShell({
   const [aiOpen, setAiOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const aiTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuCloseRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const logoutReturnFocus = useRef<HTMLElement | null>(null);
   const closeMenu = () => setMenuOpen(false);
+
+  const openLogout = (trigger?: HTMLElement | null) => {
+    logoutReturnFocus.current =
+      trigger ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null);
+    setAiOpen(false);
+    setLogoutOpen(true);
+  };
+
+  // Tab trap + Escape + trigger focus restore for the mobile drawer.
+  useModalFocus({
+    open: menuOpen,
+    containerRef: drawerRef,
+    initialFocusRef: menuCloseRef,
+    returnFocusRef: menuTriggerRef,
+    onEscape: closeMenu,
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
   }, [menuOpen]);
@@ -57,14 +76,18 @@ export default function AppShell({
 
   return (
     <div className="min-h-svh bg-zinc-100 text-zinc-900 lg:pl-64 dark:bg-zinc-950 dark:text-zinc-100">
+      <a
+        href="#manager-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-zinc-900 focus:shadow-xl focus:ring-2 focus:ring-zinc-400 focus:outline-none dark:focus:bg-zinc-900 dark:focus:text-zinc-50"
+      >
+        Lewati ke konten utama
+      </a>
+
       {/* Desktop rail — fixed, so it never participates in page flow */}
       <Sidebar
         displayName={displayName}
         roleLabel={roleLabel}
-        onLogout={() => {
-          setAiOpen(false);
-          setLogoutOpen(true);
-        }}
+        onLogout={openLogout}
       />
 
       {/* Header */}
@@ -86,7 +109,7 @@ export default function AppShell({
               aria-expanded={aiOpen}
               aria-controls="ai-chat-popover"
               aria-current={aiActive ? "page" : undefined}
-              className={`manager-tap flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none active:scale-95 ${
+              className={`manager-tap flex h-11 w-11 items-center justify-center rounded-xl border transition focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none active:scale-95 ${
                 aiHighlighted
                   ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
                   : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
@@ -97,6 +120,7 @@ export default function AppShell({
             <ThemeToggle />
             <PushToggle />
             <button
+              ref={menuTriggerRef}
               type="button"
               onClick={() => {
                 setMenuOpen(true);
@@ -105,7 +129,7 @@ export default function AppShell({
               aria-label="Buka menu navigasi"
               aria-expanded={menuOpen}
               aria-controls="manager-drawer"
-              className="manager-tap flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none active:scale-95 lg:hidden dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              className="manager-tap flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none active:scale-95 lg:hidden dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             >
               <Menu className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
@@ -113,7 +137,11 @@ export default function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pt-4 pb-28 lg:max-w-7xl lg:px-6 lg:pb-12 2xl:max-w-[1700px]">
+      <main
+        id="manager-main"
+        tabIndex={-1}
+        className="mx-auto max-w-3xl px-4 pt-4 pb-28 focus:outline-none lg:max-w-7xl lg:px-6 lg:pb-12 2xl:max-w-[1700px]"
+      >
         {children}
       </main>
 
@@ -185,11 +213,13 @@ export default function AppShell({
             className="manager-backdrop fixed inset-0 cursor-default bg-zinc-950/50 backdrop-blur-[2px] dark:bg-black/60"
           />
           <aside
+            ref={drawerRef}
             id="manager-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="Semua menu"
-            className="manager-drawer fixed top-0 right-0 bottom-0 flex w-[86%] max-w-xs flex-col border-l border-zinc-200 bg-white pt-[env(safe-area-inset-top)] dark:border-zinc-800 dark:bg-zinc-950"
+            tabIndex={-1}
+            className="manager-drawer fixed top-0 right-0 bottom-0 flex w-[86%] max-w-xs flex-col border-l border-zinc-200 bg-white pt-[env(safe-area-inset-top)] focus:outline-none dark:border-zinc-800 dark:bg-zinc-950"
           >
             <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -201,11 +231,11 @@ export default function AppShell({
                 </div>
               </div>
               <button
+                ref={menuCloseRef}
                 type="button"
                 onClick={() => setMenuOpen(false)}
                 aria-label="Tutup menu"
-                autoFocus
-                className="manager-tap flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="manager-tap flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -287,9 +317,9 @@ export default function AppShell({
             <div className="border-t border-zinc-100 px-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-zinc-800">
               <button
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
                   setMenuOpen(false);
-                  setLogoutOpen(true);
+                  openLogout(event.currentTarget);
                 }}
                 className="manager-tap flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-700 transition hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
@@ -310,6 +340,8 @@ export default function AppShell({
         open={logoutOpen}
         displayName={displayName}
         roleLabel={roleLabel}
+        returnFocusRef={logoutReturnFocus}
+        fallbackFocusRef={menuTriggerRef}
         onClose={() => setLogoutOpen(false)}
       />
     </div>

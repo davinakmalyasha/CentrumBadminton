@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { createClient } from "@/lib/proxy/client";
+import {
+  outstandingAmount,
+  paymentTotalsByBooking,
+  requireOwnerPage,
+} from "@/lib/guard";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
 import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import { addDaysISO, formatIDR, todayISO } from "@/lib/availability";
@@ -9,9 +13,21 @@ import PaymentForm from "@/components/app/PaymentForm";
 import DeletePaymentButton from "@/components/app/DeletePaymentButton";
 
 const PAY_BADGE: Record<PaymentStatus, { label: string; dot: string; cls: string }> = {
-  unpaid: { label: "Belum bayar", dot: "bg-red-500", cls: "bg-red-50 text-red-500 border-red-200" },
-  partial: { label: "DP", dot: "bg-amber-400", cls: "bg-amber-100 text-amber-700 border-amber-200" },
-  paid: { label: "Lunas", dot: "bg-emerald-500", cls: "bg-emerald-100 text-emerald-700 border-emerald-200" },
+  unpaid: {
+    label: "Belum bayar",
+    dot: "bg-red-500",
+    cls: "bg-red-50 text-red-600 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/60",
+  },
+  partial: {
+    label: "DP",
+    dot: "bg-amber-400",
+    cls: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/60",
+  },
+  paid: {
+    label: "Lunas",
+    dot: "bg-emerald-500",
+    cls: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/60",
+  },
 };
 
 function PaymentBadge({ status }: { status: PaymentStatus }) {
@@ -24,6 +40,20 @@ function PaymentBadge({ status }: { status: PaymentStatus }) {
       {m.label}
     </span>
   );
+}
+
+function methodLabel(method: string): string {
+  if (method === "qris") return "QRIS";
+  if (method === "cash") return "Tunai";
+  return method.toUpperCase();
+}
+
+function formatBookingDate(iso: string): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(`${iso}T00:00:00+07:00`));
 }
 
 export const metadata = { title: "Pembayaran · Centrum Manager" };
@@ -47,9 +77,12 @@ export default async function PembayaranPage({
   const today = todayISO();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today;
   const next = addDaysISO(date, 1);
+  const windowStart = addDaysISO(date, -60);
 
-  const supabase = await createClient();
-  const [bookingsRes, paymentsRes, unpaidRes] = await Promise.all([
+  // /payments is owner-only at the proxy. The nav and breadcrumbs only
+  // expose it to owners; this guard is the real boundary.
+  const supabase = await requireOwnerPage();
+  const [bookingsRes, paymentsRes, unpaidRes, windowPaymentsRes] = await Promise.all([
     supabase
       .from("bookings")
       .select("*, courts(name)")
@@ -62,43 +95,22 @@ export default async function PembayaranPage({
       .gte("paid_at", `${date}T00:00:00+07:00`)
       .lt("paid_at", `${next}T00:00:00+07:00`)
       .order("paid_at", { ascending: false }),
-    // Everything still owed, regardless of date. Previously the only
-    // bookings on this page were the ones dated `date` (today by default),
-    // so an invoice from three days ago had no row to attach a form to and
-    // "Catat pembayaran" looked broken. Scoped to a window so it stays a
-    // collections list rather than a full history dump.
+    // Everything still owed, regardless of date. The server filters by
+    // payment_status; doing it in JS after a 100-row cap silently dropped
+    // older unpaid invoices. 1000 leaves plenty of headroom for a venue
+    // while still bounding the read; truncation is surfaced below.
     supabase
       .from("bookings")
       .select("*, courts(name)")
-      .gte("booking_date", addDaysISO(date, -60))
+      .gte("booking_date", windowStart)
       .lt("booking_date", next)
       .in("status", VISIBLE_ON_SCHEDULE)
       .in("payment_status", ["unpaid", "partial"])
       .order("booking_date", { ascending: false })
-      .limit(100),
-  ]);
-
-  const bookings = (bookingsRes.data ?? []) as BRow[];
-  const payments = (paymentsRes.data ?? []) as PRow[];
-  const readError = firstError(bookingsRes, paymentsRes, unpaidRes);
-
-  // Tally paid per booking
-  const paidByBooking = new Map<string, number>();
-  let cash = 0;
-  let qris = 0;
-  for (const p of payments) {
-    const amt = Number(p.amount);
-    paidByBooking.set(p.booking_id, (paidByBooking.get(p.booking_id) ?? 0) + amt);
-    if (p.method === "qris") qris += amt;
-    else cash += amt;
-  }
-
-  // Older invoices need their lifetime paid total, not just today's — an
-  // outstanding balance computed from today's payments alone offers the
-  // wrong amount. One window query covers both the day summary and every
-  // invoice on the outstanding list, so there is no per-row fetch.
-  const windowStart = addDaysISO(date, -60);
-  const [oldPaymentsRes] = await Promise.all([
+      .limit(1000),
+    // Lifetime paid totals for the same window. This must cover payments
+    // made BEFORE the selected date: a DP paid yesterday for today's court
+    // still reduces today's outstanding balance.
     supabase
       .from("payments")
       .select("booking_id,amount")
@@ -106,20 +118,41 @@ export default async function PembayaranPage({
       .lt("paid_at", `${next}T00:00:00+07:00`)
       .limit(2000),
   ]);
-  const paidInWindow = new Map<string, number>();
-  for (const p of (oldPaymentsRes.data ?? []) as Array<{ booking_id: string; amount: number }>) {
-    paidInWindow.set(p.booking_id, (paidInWindow.get(p.booking_id) ?? 0) + Number(p.amount));
+
+  const bookings = (bookingsRes.data ?? []) as BRow[];
+  const payments = (paymentsRes.data ?? []) as PRow[];
+  const readError = firstError(bookingsRes, paymentsRes, unpaidRes, windowPaymentsRes);
+
+  const capped = [
+    bookingsRes.truncated ? "booking tanggal ini" : null,
+    paymentsRes.truncated ? "pembayaran tanggal ini" : null,
+    unpaidRes.truncated ? "tagihan belum lunas" : null,
+    windowPaymentsRes.truncated ? "riwayat pembayaran 60 hari" : null,
+  ].filter((x): x is string => x !== null);
+
+  let cash = 0;
+  let qris = 0;
+  for (const p of payments) {
+    const amt = Number(p.amount);
+    if (p.method === "qris") qris += amt;
+    else cash += amt;
   }
-  const outstandingOnly = ((unpaidRes.data ?? []) as BRow[]).filter(
-    (b) => b.booking_date !== date && !bookings.some((x) => x.id === b.id)
+
+  // One ledger for every displayed booking. It is keyed by booking id, not
+  // by the booking's date, so yesterday's DP is applied to today's invoice.
+  const paidByBooking = paymentTotalsByBooking(
+    (windowPaymentsRes.data ?? []) as Array<{ booking_id: string; amount: number }>
   );
-  for (const b of outstandingOnly) {
-    // Day payments already seeded paidByBooking; don't let the wider
-    // window double-count them.
-    if (!paidByBooking.has(b.id)) {
-      paidByBooking.set(b.id, paidInWindow.get(b.id) ?? 0);
-    }
-  }
+
+  const outstandingOnly = ((unpaidRes.data ?? []) as BRow[]).filter(
+    (b) =>
+      b.booking_date !== date &&
+      !bookings.some((x) => x.id === b.id) &&
+      outstandingAmount(
+        Number(b.override_price ?? b.computed_price),
+        paidByBooking.get(b.id) ?? 0
+      ) > 0
+  );
 
   const bookingById = new Map(bookings.map((b) => [b.id, b]));
   const dayLabel = new Intl.DateTimeFormat("id-ID", {
@@ -133,7 +166,7 @@ export default async function PembayaranPage({
   const renderBooking = (b: BRow, showDate: boolean) => {
     const price = Number(b.override_price ?? b.computed_price);
     const paid = paidByBooking.get(b.id) ?? 0;
-    const outstanding = Math.max(price - paid, 0);
+    const outstanding = outstandingAmount(price, paid);
     return (
       <li
         key={b.id}
@@ -153,7 +186,7 @@ export default async function PembayaranPage({
             <p className="mt-0.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
               {showDate ? (
                 <span className="text-amber-600 dark:text-amber-400">
-                  {b.booking_date} ·{" "}
+                  {formatBookingDate(b.booking_date)} ·{" "}
                 </span>
               ) : null}
               {String(b.start_time).slice(0, 5)}–{String(b.end_time).slice(0, 5)} ·{" "}
@@ -183,7 +216,7 @@ export default async function PembayaranPage({
             >
               <span className="text-[11px] font-bold text-emerald-700">
                 <Check className="mr-1 inline h-3 w-3" />
-                {p.method.toUpperCase()} {formatIDR(Number(p.amount))}
+                {methodLabel(p.method)} {formatIDR(Number(p.amount))}
                 {" · "}
                 <span className="font-medium text-zinc-500 dark:text-zinc-400">
                   {new Date(p.paid_at).toLocaleTimeString("id-ID", {
@@ -202,9 +235,17 @@ export default async function PembayaranPage({
 
   return (
     <div className="space-y-5">
-      {/* Day stepper. `?date=` was honoured by this page but nothing in the
-          app ever linked to it, so there was no way to reach another
-          day's takings. */}
+      <div>
+        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+          Pembayaran
+        </h1>
+        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          Catat DP dan pelunasan, lalu cocokkan kas harian.
+        </p>
+      </div>
+
+      {/* Day stepper. `?date=` lets the history page deep-link to the
+          invoice date it was looking at. */}
       <div className="flex items-center justify-between gap-2">
         <Link
           href={`/app/pembayaran?date=${addDaysISO(date, -1)}`}
@@ -214,12 +255,12 @@ export default async function PembayaranPage({
           <ChevronLeft className="h-4 w-4" />
         </Link>
         <div className="text-center">
-          <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
-            {date === today ? "Hari Ini" : dayLabel}
-          </h1>
+          <p className="text-sm font-black capitalize tracking-tight text-zinc-900 dark:text-zinc-50">
+            {dayLabel}
+          </p>
           {date === today && (
-            <p className="text-xs font-semibold capitalize text-zinc-500 dark:text-zinc-400">
-              {dayLabel}
+            <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Hari ini
             </p>
           )}
         </div>
@@ -236,6 +277,13 @@ export default async function PembayaranPage({
         <DataUnavailable detail={readError} />
       ) : (
         <>
+          {capped.length > 0 && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+              Data dibatasi oleh server ({capped.join(" & ")}). Angka di bawah
+              bisa kurang dari total sebenarnya — cek ulang sebelum menutup kas.
+            </p>
+          )}
+
           {/* Daily close summary */}
           <div className="rounded-2xl border border-zinc-900 bg-zinc-900 p-4 text-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
             <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">

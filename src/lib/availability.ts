@@ -130,6 +130,111 @@ export function formatHours(h: number): string {
   return (Math.round(h * 10) / 10).toLocaleString("id-ID");
 }
 
+/** ISO date (YYYY-MM-DD) → "30 Nov 2026" for display. */
+export function formatDateID(iso: string): string {
+  const d = new Date(`${iso}T00:00:00+07:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: WIB,
+  }).format(d);
+}
+
+/**
+ * Occupancy percentage, or null when capacity is unknown.
+ *
+ * Deliberately not `Math.max(capacity, 1)`: that turned "we could not tell"
+ * into a plausible 0%/100% figure. Callers render "—" for null.
+ */
+export function occupancyPercent(
+  bookedHours: number,
+  capacityHours: number | null
+): number | null {
+  if (capacityHours === null || !Number.isFinite(capacityHours) || capacityHours <= 0) {
+    return null;
+  }
+  return Math.round((Math.max(bookedHours, 0) / capacityHours) * 100);
+}
+
+export interface OccupancyInput {
+  bookings: ReadonlyArray<{ start_time: string; end_time: string }>;
+  /** Number of sellable courts for the period. */
+  courtCount: number;
+  /** Venue opening time ("HH:MM" or "HH:MM:SS"). */
+  openTime?: string | null;
+  /** Venue closing time ("HH:MM" or "HH:MM:SS"). */
+  closeTime?: string | null;
+  /** Days in the period; defaults to 1 (a single day). */
+  days?: number;
+}
+
+export interface OccupancyResult {
+  bookedHours: number;
+  capacityHours: number | null;
+  percent: number | null;
+}
+
+/**
+ * The one occupancy formula: booked minutes over sellable court-minutes.
+ *
+ * Minutes (not `slice(0, 2)`) so a 19:30–20:15 booking counts as 0.75 hour,
+ * and no invented operating window: without open/close times or active
+ * courts the capacity is unknown and `percent` is null, not a made-up
+ * 16-hour day.
+ *
+ * Only court bookings belong in `bookings`; court blocks are not sellable
+ * capacity that was used, so no caller folds them in here.
+ */
+export function computeOccupancy({
+  bookings,
+  courtCount,
+  openTime,
+  closeTime,
+  days = 1,
+}: OccupancyInput): OccupancyResult {
+  const bookedHours = bookings.reduce(
+    (sum, b) => sum + durationHours(b.start_time, b.end_time),
+    0
+  );
+
+  const openMin = minutesOf(String(openTime ?? ""));
+  const closeMin = minutesOf(String(closeTime ?? ""));
+  const dayMinutes = closeMin - openMin;
+  const periodDays = Number.isFinite(days) && days > 0 ? days : 1;
+
+  if (courtCount <= 0 || dayMinutes <= 0) {
+    return { bookedHours, capacityHours: null, percent: null };
+  }
+
+  const capacityHours = (courtCount * dayMinutes * periodDays) / 60;
+  return {
+    bookedHours,
+    capacityHours,
+    percent: occupancyPercent(bookedHours, capacityHours),
+  };
+}
+
+/**
+ * The pricing rule in force on `dateISO` (latest valid_from on/before it).
+ *
+ * The settings page will use this to label the current rule: sorting
+ * `valid_from` descending puts the newest FUTURE rule first, and that row
+ * is not "Berlaku sekarang" until its date arrives.
+ */
+export function pricingRuleFor<T extends { valid_from: string }>(
+  rules: ReadonlyArray<T>,
+  dateISO: string
+): T | null {
+  let best: T | null = null;
+  for (const rule of rules) {
+    if (String(rule.valid_from) > dateISO) continue;
+    if (!best || String(rule.valid_from) > String(best.valid_from)) best = rule;
+  }
+  return best;
+}
+
 /**
  * Is this booking on a court right now?
  *

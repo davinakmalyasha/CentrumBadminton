@@ -82,6 +82,7 @@ function PaymentFields({
           value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
           placeholder="Nominal"
+          aria-label="Nominal pembayaran"
           required
           className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-bold text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
         />
@@ -120,6 +121,7 @@ function PaymentFields({
       <input
         name="note"
         placeholder="Catatan (opsional — cth. DP via transfer)"
+        aria-label="Catatan pembayaran"
         maxLength={120}
         className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-[11px] text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
       />

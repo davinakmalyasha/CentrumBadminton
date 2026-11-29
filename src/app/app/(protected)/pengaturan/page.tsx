@@ -1,6 +1,7 @@
 import { requireOwnerPage } from "@/lib/guard";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
 import { addMonths, currentMonthKey } from "@/lib/months";
+import { pricingRuleFor, todayISO } from "@/lib/availability";
 import { Users, Wallet } from "lucide-react";
 import Shuttlecock from "@/components/icons/Shuttlecock";
 import {
@@ -61,7 +62,14 @@ export default async function PengaturanPage() {
   const courts = (courtsRes.data ?? []) as CourtRow[];
   const rules = (pricingRes.data ?? []) as PriceRow[];
   const profiles = (profilesRes.data ?? []) as ProfileRow[];
-  const activeRule = rules[0];
+  const today = todayISO();
+  // valid_from is sorted newest-first, so rules[0] can be a FUTURE rule.
+  // Only the latest rule that is already in force is "Berlaku sekarang".
+  const activeRule = pricingRuleFor(rules, today);
+  const futureRules = rules.filter((r) => String(r.valid_from) > today);
+  const pastRules = rules.filter(
+    (r) => r.id !== activeRule?.id && String(r.valid_from) <= today
+  );
   const readError = firstError(courtsRes, pricingRes, profilesRes);
 
   return (
@@ -133,12 +141,25 @@ export default async function PengaturanPage() {
           closeTime={String(activeRule?.close_time ?? "23:00").slice(0, 5)}
         />
         <PricingRuleForm nextMonth={addMonths(currentMonthKey(), 1)} />
-        {rules.length > 1 && (
+        {futureRules.length > 0 && (
+          <div className="mt-3 space-y-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+              Akan berlaku
+            </p>
+            {futureRules.map((r) => (
+              <p key={r.id} className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                sejak {r.valid_from}: siang {formatK(Number(r.price_day))} / malam{" "}
+                {formatK(Number(r.price_evening))}
+              </p>
+            ))}
+          </div>
+        )}
+        {pastRules.length > 0 && (
           <div className="mt-3 space-y-1">
             <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
               Riwayat aturan
             </p>
-            {rules.slice(1).map((r) => (
+            {pastRules.map((r) => (
               <p key={r.id} className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 sejak {r.valid_from}: siang {formatK(Number(r.price_day))} / malam{" "}
                 {formatK(Number(r.price_evening))}

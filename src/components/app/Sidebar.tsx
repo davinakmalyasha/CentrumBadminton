@@ -20,7 +20,7 @@ export default function Sidebar({
 }: {
   displayName: string;
   roleLabel: string;
-  onLogout: () => void;
+  onLogout: (trigger: HTMLElement) => void;
 }) {
   const pathname = usePathname();
   const { role } = useRole();
@@ -118,7 +118,7 @@ export default function Sidebar({
       <div className="border-t border-zinc-100 p-3 dark:border-zinc-800">
         <button
           type="button"
-          onClick={onLogout}
+          onClick={(event) => onLogout(event.currentTarget)}
           className="manager-tap flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-700 transition hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />

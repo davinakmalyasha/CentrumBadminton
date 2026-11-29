@@ -210,7 +210,6 @@ export default function LoginClient({
 
             <form
               action={formAction}
-              method="post"
               aria-labelledby="login-form-title"
               className="space-y-4"
             >

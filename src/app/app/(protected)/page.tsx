@@ -3,12 +3,13 @@ import { getRole } from "@/lib/guard";
 import { OCCUPIES_COURT, VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import {
   addDaysISO,
-  durationHours,
+  computeOccupancy,
   formatHours,
   formatIDR,
   todayISO,
   type PricingRule,
 } from "@/lib/availability";
+import { summarizeSales } from "@/lib/kantin";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import type { Booking } from "@/lib/types";
 import { TriangleAlert, Wallet } from "lucide-react";
@@ -25,8 +26,37 @@ type Row = Booking & { courts: { name: string } | null };
 export default async function DashboardPage() {
   const supabase = await createClient();
   const role = await getRole();
+  const isOwner = role === "owner";
   const today = todayISO();
   const tomorrow = addDaysISO(today, 1);
+
+  // GET /payments is owner-only. A pegawai must not call it at all:
+  // the failed read used to bubble into firstError() and replace the whole
+  // dashboard with DataUnavailable. The revenue tiles are owner-only too,
+  // so there is nothing for a pegawai to render from this endpoint.
+  const paymentsPromise = isOwner
+    ? supabase
+        .from("payments")
+        .select("amount,method")
+        .gte("paid_at", `${today}T00:00:00+07:00`)
+        .lt("paid_at", `${tomorrow}T00:00:00+07:00`)
+    : Promise.resolve({
+        data: [] as Array<{ amount: number; method: string }>,
+        error: null,
+        truncated: false,
+      });
+  const kantinPromise = isOwner
+    ? supabase
+        .from("kantin_sales")
+        .select("total,voided_at")
+        .gte("created_at", `${today}T00:00:00+07:00`)
+        .lt("created_at", `${tomorrow}T00:00:00+07:00`)
+        .limit(1000)
+    : Promise.resolve({
+        data: [] as Array<{ total: number; voided_at: string | null }>,
+        error: null,
+        truncated: false,
+      });
 
   const [bookingsRes, paymentsRes, courtsRes, pricingRes, kantinRes, lowStockRes] =
     await Promise.all([
@@ -36,18 +66,10 @@ export default async function DashboardPage() {
         .eq("booking_date", today)
         .in("status", VISIBLE_ON_SCHEDULE)
         .order("start_time"),
-      supabase
-        .from("payments")
-        .select("amount,method")
-        .gte("paid_at", `${today}T00:00:00+07:00`)
-        .lt("paid_at", `${tomorrow}T00:00:00+07:00`),
+      paymentsPromise,
       supabase.from("courts").select("id").eq("is_active", true),
       supabase.rpc<PricingRule[]>("get_pricing_for", { p_date: today }),
-      supabase
-        .from("kantin_sales")
-        .select("total")
-        .gte("created_at", `${today}T00:00:00+07:00`)
-        .lt("created_at", `${tomorrow}T00:00:00+07:00`),
+      kantinPromise,
       supabase
         .from("kantin_products")
         .select("name,stock,low_stock_threshold")
@@ -93,14 +115,16 @@ export default async function DashboardPage() {
 
   // Each list is capped by the proxy. A capped sum is a wrong number that
   // looks right, so say which inputs were shortened instead of presenting a
-  // partial total as final.
-  const capped = Object.entries({
-    booking: bookingsRes.truncated,
-    pembayaran: paymentsRes.truncated,
-    kantin: kantinRes.truncated,
-  })
-    .filter(([, wasCapped]) => wasCapped)
-    .map(([name]) => name);
+  // partial total as final. Staff never load the money lists, so they are
+  // not reported as capped.
+  const capped = [
+    bookingsRes.truncated ? "booking" : null,
+    isOwner && paymentsRes.truncated ? "pembayaran" : null,
+    isOwner &&
+    (kantinRes.truncated || (kantinRes.data ?? []).length >= 1000)
+      ? "kantin"
+      : null,
+  ].filter((name): name is string => name !== null);
 
   const bookings = (bookingsRes.data ?? []) as Row[];
   const payments = (paymentsRes.data ?? []) as Array<{
@@ -108,7 +132,7 @@ export default async function DashboardPage() {
     method: string;
   }>;
 
-  // Revenue stats
+  // Revenue stats (owner only — the data is empty for a pegawai).
   const cash = payments
     .filter((x) => x.method === "cash")
     .reduce((a, b) => a + Number(b.amount), 0);
@@ -116,11 +140,11 @@ export default async function DashboardPage() {
     .filter((x) => x.method === "qris")
     .reduce((a, b) => a + Number(b.amount), 0);
 
-  // Kantin: revenue today + low-stock alert
-  const kantinToday = ((kantinRes.data ?? []) as Array<{ total: number }>).reduce(
-    (a, s) => a + Number(s.total),
-    0
-  );
+  // Kantin: revenue today + low-stock alert. Voided sales are refunded and
+  // must not inflate the takings.
+  const kantinToday = summarizeSales(
+    (kantinRes.data ?? []) as Array<{ total: number; voided_at: string | null }>
+  ).revenue;
   const lowStock = (
     (lowStockRes.data ?? []) as Array<{
       stock: number;
@@ -134,11 +158,13 @@ export default async function DashboardPage() {
   const pendingCount = bookings.filter((b) => b.status === "pending").length;
   const liveCount = bookings.filter((b) => b.status === "checked_in").length;
   const bookingSub =
-    pendingCount > 0
-      ? `${pendingCount} menunggu konfirmasi`
-      : liveCount > 0
-        ? `${liveCount} sedang main`
-        : "Semua sudah dikonfirmasi";
+    bookings.length === 0
+      ? "Belum ada booking"
+      : pendingCount > 0
+        ? `${pendingCount} menunggu konfirmasi`
+        : liveCount > 0
+          ? `${liveCount} sedang main`
+          : "Semua sudah dikonfirmasi";
 
   // Occupancy, folded into the "Booking hari ini" tile below rather than
   // given its own card: both figures come from this one `bookings` array for
@@ -146,32 +172,30 @@ export default async function DashboardPage() {
   // unrelated numbers. OCCUPIES_COURT is exactly the set whose hours the
   // venue could not have sold to anyone else — a cancelled slot is free again
   // and a no-show never took the court — so it is the honest numerator.
-  // Minutes are kept because truncating to whole hours discarded a
-  // 07:00-07:30 booking as "0 jam terpakai".
+  // The shared helper keeps minutes and returns a null percentage when the
+  // operating window or court count is unknown.
   const occupiesCourt = bookings.filter((b) =>
     (OCCUPIES_COURT as readonly string[]).includes(b.status)
   );
-  const bookedHours = occupiesCourt.reduce(
-    (sum, b) => sum + durationHours(b.start_time, b.end_time),
-    0
-  );
   const courtCount = (courtsRes.data ?? []).length;
   const p = pricingRes.data?.[0];
-  const openHours = p
-    ? Number(p.close_time.slice(0, 2)) - Number(p.open_time.slice(0, 2))
-    : 0;
-  // No floor-to-1 and no silent 16-hour default: both used to turn "we
-  // could not tell" into a plausible-looking percentage.
-  const capacityHours =
-    courtCount > 0 && openHours > 0 ? courtCount * openHours : null;
+  const occupancy = computeOccupancy({
+    bookings: occupiesCourt,
+    courtCount,
+    openTime: p?.open_time,
+    closeTime: p?.close_time,
+    days: 1,
+  });
+  const capacityHours = occupancy.capacityHours;
   const occupancySub =
     capacityHours === null
       ? !p
         ? "jam operasional belum diatur"
-        : "belum ada lapangan aktif"
-      : `${formatHours(bookedHours)} dari ${capacityHours} jam terpakai`;
-  const occupancyPercent =
-    capacityHours === null ? null : Math.round((bookedHours / capacityHours) * 100);
+        : courtCount === 0
+          ? "belum ada lapangan aktif"
+          : "jam operasional belum lengkap"
+      : `${formatHours(occupancy.bookedHours)} dari ${formatHours(capacityHours)} jam terpakai`;
+  const occupancyPercent = occupancy.percent;
 
   // The court panel decides which bookings are live from the clock in the
   // browser; this side only needs the day's hours, which are stable per render.
@@ -193,18 +217,31 @@ export default async function DashboardPage() {
           role="status"
           className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
         >
-          Data {capped.join(", ")} hari ini melebihi batas tampilan, jadi angka di bawah
-          hanya menghitung bagian yang terambil.
+          Data {capped.join(", ")} hari ini mencapai atau melebihi batas tampilan, jadi
+          angka di bawah hanya menghitung bagian yang terambil.
         </p>
       )}
 
-      {/* Revenue keeps the full row: it is the number staff read first. */}
-      <StatCard
-        icon={Wallet}
-        label="Pendapatan"
-        value={formatIDR(cash + qris + kantinToday)}
-        sub={`Lapangan ${formatIDR(cash + qris)} - Kantin ${formatIDR(kantinToday)}`}
-      />
+      {/* Revenue keeps the full row: it is the number staff read first.
+          It is owner-only because GET /payments is owner-only; for a
+          pegawai this whole card is replaced by an operational summary
+          rather than a failed read. */}
+      {isOwner ? (
+        <StatCard
+          icon={Wallet}
+          label="Pendapatan"
+          value={formatIDR(cash + qris + kantinToday)}
+          sub={`Lapangan ${formatIDR(cash + qris)} - Kantin ${formatIDR(kantinToday)}`}
+        />
+      ) : (
+        <div
+          role="status"
+          className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-[12px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+        >
+          Tampilan staf — pendapatan dan kas kantin hanya terlihat oleh owner.
+          Fokus hari ini: booking, okupansi, dan lapangan yang sedang dipakai.
+        </div>
+      )}
 
       {/* 40 / 60. A booking count is one short number and reads fine in a
           narrow column; the court panel needs room for a court name, a
@@ -226,10 +263,11 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* Low stock alert */}
+      {/* Low stock alert. The stock page is owner-only; staff get the
+          cashier screen, which also shows the product's stock state. */}
       {lowStock.length > 0 && (
         <Link
-          href="/app/kantin/stok"
+          href={isOwner ? "/app/kantin/stok" : "/app/kantin"}
           className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900/50 dark:bg-amber-950/40"
         >
           <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" aria-hidden="true" />
@@ -240,10 +278,10 @@ export default async function DashboardPage() {
       )}
 
       {/* Daily closing nudge (after 20:00 WIB). Owner-only: the closing
-          report generator lives in /app/laporan and is gated there, so a
-          pegawai tapping "Buat" would land on a page with no Generate button
-          and no explanation. */}
-      {role === "owner" && <DailyReportNudge />}
+          report generator lives in /app/laporan/keuangan and is gated there,
+          so a pegawai tapping "Buat" would land on a page with no Generate
+          button and no explanation. */}
+      {isOwner && <DailyReportNudge />}
     </div>
   );
 }

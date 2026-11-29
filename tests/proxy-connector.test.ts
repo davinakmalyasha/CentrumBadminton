@@ -148,6 +148,84 @@ describe("query builder: status reaches the proxy", () => {
 
     expect(lastQuery().get("recorded_by")).toBe("me");
   });
+
+  it("forwards a recurring_series_id filter", async () => {
+    // Series extension reads the latest generated instance for one series.
+    // The filter used to be accepted, applied client-side only, and dropped
+    // from the request — so the proxy returned the tenant's newest bookings
+    // and the "furthest instance" could belong to another member.
+    stubFetch({ items: [] });
+    const supabase = await createClient();
+    await supabase.from("bookings").eq("recurring_series_id", "series-123");
+
+    expect(lastQuery().get("recurring_series_id")).toBe("series-123");
+  });
+
+  it("forwards a phone filter", async () => {
+    stubFetch({ items: [] });
+    const supabase = await createClient();
+    await supabase.from("customers").eq("phone", "+628123");
+
+    expect(lastQuery().get("phone")).toBe("+628123");
+  });
+
+  it("forwards .in(payment_status) as the proxy's CSV form", async () => {
+    stubFetch({ items: [] });
+    const supabase = await createClient();
+    await supabase
+      .from("bookings")
+      .in("payment_status", ["unpaid", "partial"]);
+
+    expect(lastQuery().get("payment_status")).toBe("unpaid,partial");
+  });
+
+  it("sends .not(col, 'is', null) as a client-side IS NOT NULL", async () => {
+    // The proxy has no IS NOT NULL parameter. The old implementation
+    // ignored the null value entirely, so every ordinary booking passed
+    // through and the member page counted subscriptions against a capped
+    // page of unrelated rows.
+    const rows = [
+      { id: "1", recurring_series_id: "s-1" },
+      { id: "2", recurring_series_id: "" },
+      { id: "3", recurring_series_id: null },
+    ];
+    stubFetch({ items: rows });
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("bookings")
+      .not("recurring_series_id", "is", null);
+
+    expect((data as Array<{ id: string }>).map((r) => r.id)).toEqual(["1"]);
+  });
+});
+
+describe("booking row shape", () => {
+  it("keeps date and facility_name alongside the UI aliases", async () => {
+    // shapeRow used to rename date → booking_date and delete date, and turn
+    // facility_name into courts.name and delete it. The report export reads
+    // b.date and b.facility_name directly, so "Tanggal Main" and "Lapangan"
+    // came out blank on every exported payment row.
+    stubFetch({
+      items: [
+        {
+          id: "b-1",
+          date: "2026-10-01",
+          facility_id: "f-1",
+          facility_name: "Lapangan A",
+          price: 50000,
+        },
+      ],
+    });
+    const supabase = await createClient();
+    const { data } = await supabase.from("bookings").eq("id", "b-1");
+    const row = (data as Array<Record<string, unknown>>)[0];
+
+    expect(row.date).toBe("2026-10-01");
+    expect(row.booking_date).toBe("2026-10-01");
+    expect(row.facility_name).toBe("Lapangan A");
+    expect(row.courts).toEqual({ name: "Lapangan A" });
+    expect(row.court_id).toBe("f-1");
+  });
 });
 
 describe("query builder: client-side filtering still holds", () => {
@@ -221,6 +299,26 @@ describe("truncation is reported, not silent", () => {
     stubFetch({ items: [] });
     const supabase = await createClient();
     const res = await supabase.from("customers");
+
+    expect(res.truncated).toBe(false);
+  });
+
+  it("treats a full requested page as partial when no flag is sent", async () => {
+    // Courts and series do not report `truncated`. A response containing
+    // exactly the requested limit is indistinguishable from a complete one
+    // at the wire level, so the connector conservatively marks it partial
+    // and the export adds a "partial data" note.
+    stubFetch({ items: [{ id: "1" }, { id: "2" }] });
+    const supabase = await createClient();
+    const res = await supabase.from("payments").limit(2);
+
+    expect(res.truncated).toBe(true);
+  });
+
+  it("does not mark a short page as truncated", async () => {
+    stubFetch({ items: [{ id: "1" }] });
+    const supabase = await createClient();
+    const res = await supabase.from("payments").limit(2);
 
     expect(res.truncated).toBe(false);
   });
@@ -331,6 +429,26 @@ describe("update returns the patched row", () => {
 
     expect(captured[0].method).toBe("PATCH");
     expect(captured[0].url).toContain("/v1/p/centrum/bookings/b-9");
+  });
+
+  it("returns the row object for .update(...).select(...).single()", async () => {
+    // Series pause reads `cancelled_bookings` off the confirmation. The
+    // write path ignored singleMode and returned a one-element array, so
+    // that property was always undefined and the message said "0 jadwal
+    // dibatalkan" after the backend had actually released the slots.
+    stubFetch({ id: "s-1", status: "paused", cancelled_bookings: 4 });
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("recurring_series")
+      .update({ status: "paused" })
+      .eq("id", "s-1")
+      .select("id")
+      .single();
+
+    expect(error).toBeNull();
+    expect(Array.isArray(data)).toBe(false);
+    expect((data as { cancelled_bookings: number }).cancelled_bookings).toBe(4);
   });
 });
 

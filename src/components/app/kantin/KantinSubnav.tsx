@@ -1,31 +1,28 @@
 import Link from "next/link";
+import { kantinSubnavItems } from "@/components/app/AppNav";
+import { getRole } from "@/lib/guard";
 
 /**
  * Kantin's own sub-navigation: Kasir · Stok · Produk · Riwayat.
  *
- * `KANTIN_NAV` has been defined in AppNav since the POS was ported but was
- * never imported by anything, and `drawerSections()` only ever returned
- * PRIMARY_NAV + OWNER/SETTINGS. The result was that /app/kantin/produk and
- * /app/kantin/riwayat had zero inbound links anywhere in the app — pages
- * reachable only by typing the URL — and /app/kantin/stok surfaced solely
- * through the dashboard's low-stock banner, which a staff account could see
- * but not follow (that page is owner-only). The POS page itself linked to
- * none of them, and its empty state told the user to visit a "menu Kantin
- * Produk" that did not exist.
- *
- * Kept in one place so the four pages can't drift apart again.
+ * Items come from AppNav.KANTIN_NAV so labels and role rules stay in one
+ * place. Stok and Produk hit owner-only endpoints; showing those tabs to a
+ * pegawai produced a link that redirected straight back. The role is
+ * resolved here (or passed by a page that already loaded it) so the tab bar
+ * is correct even on pages that do not render it themselves.
  */
-const ITEMS = [
-  { href: "/app/kantin", label: "Kasir" },
-  { href: "/app/kantin/stok", label: "Stok" },
-  { href: "/app/kantin/produk", label: "Produk" },
-  { href: "/app/kantin/riwayat", label: "Riwayat" },
-] as const;
-
-export default function KantinSubnav({ active }: { active: string }) {
+export default async function KantinSubnav({
+  active,
+  isOwner,
+}: {
+  active: string;
+  /** Optional so pages that already know the role avoid a second RPC. */
+  isOwner?: boolean;
+}) {
+  const owner = isOwner ?? ((await getRole()) === "owner");
   return (
     <nav className="flex gap-1" aria-label="Navigasi kantin">
-      {ITEMS.map((i) => (
+      {kantinSubnavItems(owner).map((i) => (
         <Link
           key={i.href}
           href={i.href}

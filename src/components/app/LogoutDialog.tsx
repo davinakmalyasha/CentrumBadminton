@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useFormStatus } from "react-dom";
 import { LogOut, X } from "lucide-react";
 import { signOut } from "@/app/app/(protected)/actions";
@@ -11,7 +11,6 @@ function ConfirmButton() {
     <button
       type="submit"
       disabled={pending}
-      autoFocus
       className="manager-tap inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
     >
       <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -20,58 +19,73 @@ function ConfirmButton() {
   );
 }
 
-/** Modal konfirmasi keluar. Aksi signOut asli tetap dipakai tanpa perubahan. */
+/**
+ * Modal konfirmasi keluar. Aksi signOut asli tetap dipakai tanpa perubahan.
+ *
+ * Native <dialog> supplies the Tab trap, Escape handling and focus restore
+ * that the old div-based modal lacked. A requestAnimationFrame fallback
+ * covers the drawer case, where the trigger itself is unmounted first.
+ */
 export default function LogoutDialog({
   open,
   displayName,
   roleLabel,
+  returnFocusRef,
+  fallbackFocusRef,
   onClose,
 }: {
   open: boolean;
   displayName: string;
   roleLabel: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const restoreRaf = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
+    const el = dialogRef.current;
+    if (!el) return;
+    if (!el.open) el.showModal();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      if (restoreRaf.current !== null) cancelAnimationFrame(restoreRaf.current);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
+  function closeAndRestore() {
+    onClose();
+    restoreRaf.current = requestAnimationFrame(() => {
+      const trigger = returnFocusRef?.current;
+      const fallback = fallbackFocusRef?.current;
+      if (trigger?.isConnected) trigger.focus();
+      else if (fallback?.isConnected) fallback.focus();
+    });
+  }
+
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end justify-center p-4 sm:items-center"
+    <dialog
+      ref={dialogRef}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="logout-title"
       aria-describedby="logout-desc"
+      onClose={closeAndRestore}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) dialogRef.current?.close();
+      }}
+      className="manager-modal m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-zinc-200 bg-white p-0 text-zinc-900 shadow-2xl backdrop:bg-zinc-950/50 backdrop:backdrop-blur-[2px] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
     >
-      <button
-        type="button"
-        aria-label="Tutup dialog keluar"
-        onClick={onClose}
-        className="manager-backdrop fixed inset-0 cursor-default bg-zinc-950/50 backdrop-blur-[2px] dark:bg-black/60"
-      />
-      <div className="manager-modal relative w-full max-w-sm overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-start justify-between gap-3 px-5 pt-5">
+      <div className="p-5">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h2
-              id="logout-title"
-              className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50"
-            >
+            <h2 id="logout-title" className="text-base font-extrabold tracking-tight">
               Keluar dari akun?
             </h2>
             <p
@@ -83,19 +97,19 @@ export default function LogoutDialog({
             </p>
           </div>
           <button
-            ref={cancelRef}
             type="button"
-            onClick={onClose}
-            aria-label="Batal keluar"
-            className="manager-tap flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Tutup dialog keluar"
+            className="manager-tap flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <form action={signOut} className="flex gap-2 px-5 pt-4 pb-5">
+        <form action={signOut} className="mt-4 flex gap-2">
           <button
             type="button"
-            onClick={onClose}
+            autoFocus
+            onClick={() => dialogRef.current?.close()}
             className="manager-tap inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-700 transition hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             Batal
@@ -103,6 +117,6 @@ export default function LogoutDialog({
           <ConfirmButton />
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

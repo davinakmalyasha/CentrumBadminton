@@ -178,6 +178,45 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Court-rename save: discoverable on touch. Hover-reveal only where a
+   precise pointer and real hover exist, never on phones/tablets. */
+.manager-rename-save {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .manager-rename-save {
+    opacity: 0;
+  }
+
+  .group:hover .manager-rename-save,
+  .group:focus-within .manager-rename-save,
+  .manager-rename-save:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* Hybrid laptops report both a fine pointer and a coarse one. Keep the
+   control visible there too — a touch tap must never land on an invisible
+   button. */
+@media (any-pointer: coarse) {
+  .manager-rename-save {
+    opacity: 1;
+  }
+}
+
+/* The manager's dark surface is scoped to #manager-root, so the page canvas
+   behind it (overscroll / rubber-band / short pages) stayed white. Paint the
+   document canvas too whenever the manager wrapper is dark. */
+html:has(#manager-root .dark) {
+  background-color: #09090b;
+  color-scheme: dark;
+}
+
+html:has(#manager-root .dark) body {
+  background-color: #09090b;
+}
+
 /* Native modal dialogs (for example MFA disable confirmation) must contain
    scroll chaining without hiding the root scrollbar and shifting the page. */
 dialog:modal {

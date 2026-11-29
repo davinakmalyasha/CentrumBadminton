@@ -598,6 +598,13 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
   private filters: Filter = {};
   /** Column → excluded values. Emitted as repeated `<col>.neq` params. */
   private neqList: Record<string, (string | number | boolean)[]> = {};
+  /**
+   * Columns the caller required to be non-null (`.not(col, "is", null)`).
+   * The proxy endpoints do not expose an IS NOT NULL param, so this is
+   * enforced client-side — but keeping it explicit means the `.not()` call
+   * is not silently dropped, which is what used to happen.
+   */
+  private notNull: Set<string> = new Set();
   // Every order() call, in order, each with its direction. Supabase
   // accumulates; this used to keep only the last.
   private orderList: string[] = [];
@@ -654,7 +661,16 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
     return this;
   }
 
-  not(col: string, _op: string, val: string | number | boolean | null): this {
+  not(col: string, op: string, val: string | number | boolean | null): this {
+    // `.not(col, "is", null)` means IS NOT NULL. Passing it to addNeq()
+    // dropped it on the floor (null values are ignored), so callers such as
+    // the Member page that asked to exclude rows without a series still
+    // received pages full of ordinary bookings and undercounted the
+    // subscriptions that fell past the row cap.
+    if (op === "is" && val === null) {
+      this.notNull.add(col);
+      return this;
+    }
     this.addNeq(col, val);
     return this;
   }
@@ -795,6 +811,16 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
             method: "PATCH",
             body: this.mapRow(this.table, this.writeOp.row ?? {}),
           });
+          // `.update(...).select(...)` callers expect an array (and a
+          // "row not found" PATCH rejects with 404, so an empty array never
+          // means "committed but missing"). `.update(...).select(...).single()`
+          // callers — e.g. series pause, which reads `cancelled_bookings` off
+          // the confirmation — expect the row object. Returning the array for
+          // both meant that `.single()` path saw `data.cancelled_bookings`
+          // as undefined and always reported "0 jadwal dibatalkan".
+          if (this.singleMode) {
+            return { data: updated as unknown as T, error: null };
+          }
           return { data: [updated] as unknown as T[], error: null };
         }
         // delete
@@ -829,6 +855,16 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
     // caller cannot pass somebody else's id to read their takings.
     if (this.filters["recorded_by"] !== undefined)
       query.recorded_by = String(this.filters["recorded_by"]);
+    // Columns the UI filters on that used to be accepted and then dropped
+    // from the query entirely. They are forwarded verbatim (the `.in()`
+    // form arrives here as a comma-joined list, which is the shape the
+    // handlers that support it expect), and the client-side pass below
+    // remains a fallback for endpoints that do not yet read them.
+    if (this.filters["recurring_series_id"] !== undefined)
+      query.recurring_series_id = String(this.filters["recurring_series_id"]);
+    if (this.filters["payment_status"] !== undefined)
+      query.payment_status = String(this.filters["payment_status"]);
+    if (this.filters["phone"] !== undefined) query.phone = String(this.filters["phone"]);
 
     // `truncated` is the proxy's admission that it hit the row cap. It is
     // not a filter, so it must not become a query param.
@@ -890,7 +926,14 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
       // discarded so a caller can tell a complete list from a shortened
       // one — the difference between "Rp0 collected" and "Rp0 of the rows
       // we happened to fetch".
-      this.listTruncated = body.truncated === true;
+      // Prefer the proxy's own flag. Some endpoints (older proxies, courts,
+      // series) do not send it at all, so a response containing exactly the
+      // requested limit is treated as partial too: a full page is not proof
+      // of a complete list, and a report that silently presents a capped sum
+      // as final is worse than one that says "partial data".
+      this.listTruncated =
+        body.truncated === true ||
+        (this.limitN !== undefined && (body.items?.length ?? 0) >= this.limitN);
       const items = (body.items ?? []) as Record<string, unknown>[];
       // Reshape proxy rows into the Supabase shapes the UI expects
       // (e.g. facility_name → courts: { name }, price → computed_price).
@@ -935,6 +978,13 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
         // literal, so keep this as a belt-and-braces client pass.
         for (const [col, values] of Object.entries(this.neqList)) {
           if (values.map(String).includes(String(it[col] ?? ""))) return false;
+        }
+        // `.not(col, "is", null)`: the proxy has no IS NOT NULL parameter.
+        // Treat the proxy's empty-string representation of a nullable id
+        // the same as null, since both mean "no series/relation".
+        for (const col of this.notNull) {
+          const value = it[col];
+          if (value === null || value === undefined || value === "") return false;
         }
         return true;
       });
@@ -1017,6 +1067,14 @@ export class QueryBuilder<T> implements PromiseLike<QueryResult<T>> {
     return this;
   }
 
+  /**
+   * PATCH one row (an `id` filter is required).
+   *
+   * The default result is a one-element array, matching the
+   * `.update(...).select(...)` callers that check `data.length`. Append
+   * `.single()` when the caller wants the proxy's confirmation object
+   * instead (series pause reads `cancelled_bookings` from it).
+   */
   update(patch: Record<string, unknown>): this {
     this.writeOp = { kind: "update", row: patch };
     return this;
@@ -1393,15 +1451,20 @@ function shapeRow(table: string, row: Record<string, unknown>): Record<string, u
   switch (table) {
     case "bookings": {
       const r: Record<string, unknown> = { ...row };
-      // Proxy: facility_name → UI: courts: { name }
+      // Proxy: facility_name → UI: courts: { name }.
+      //
+      // Keep facility_name as well. The report export reads it directly
+      // (the proxy already JOINs the court name into every booking row);
+      // deleting it forced the export through a second lookup or left the
+      // "Lapangan" cell blank.
       if (r.facility_name !== undefined) {
         r.courts = { name: r.facility_name };
-        delete r.facility_name;
       }
-      // Proxy: date → UI: booking_date
+      // Proxy: date → UI: booking_date. Keep `date` too: the proxy's
+      // canonical column is `date`, and the report export reads `b.date`.
+      // The old rename made "Tanggal Main" blank on every exported row.
       if (r.date !== undefined) {
         r.booking_date = r.date;
-        delete r.date;
       }
       // Proxy: facility_id → UI: court_id
       if (r.facility_id !== undefined) {

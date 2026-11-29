@@ -31,10 +31,10 @@ export function ToggleCourtActiveButton({
           type="submit"
           disabled={pending}
           aria-label={`${active ? "Nonaktifkan" : "Aktifkan"} lapangan`}
-          className={`manager-tap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition ${
+          className={`manager-tap inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition ${
             active
-              ? "border-emerald-300 bg-emerald-50 text-emerald-600"
-              : "border-neutral-300 bg-neutral-100 text-neutral-500"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-600 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+              : "border-neutral-300 bg-neutral-100 text-neutral-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
           }`}
         >
           {active ? (
@@ -51,7 +51,7 @@ export function ToggleCourtActiveButton({
         </button>
       </form>
       {state.error && (
-        <p role="alert" className="max-w-[12rem] text-right text-[10px] font-semibold text-red-500">
+        <p role="alert" className="max-w-[12rem] text-right text-[10px] font-semibold text-red-500 dark:text-red-400">
           {state.error}
         </p>
       )}
@@ -71,7 +71,7 @@ export function ToggleStaffActiveButton({
   return (
     <div className="flex items-center gap-2">
       {state.error && (
-        <span className="text-[10px] font-semibold text-red-500">{state.error}</span>
+        <span role="alert" className="text-[10px] font-semibold text-red-500 dark:text-red-400">{state.error}</span>
       )}
       <form action={formAction}>
         <input type="hidden" name="profile_id" value={profileId} />
@@ -79,10 +79,11 @@ export function ToggleStaffActiveButton({
         <button
           type="submit"
           disabled={pending}
-          className={`manager-tap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition ${
+          aria-label={`${active ? "Nonaktifkan" : "Aktifkan"} akun staf`}
+          className={`manager-tap inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition ${
             active
-              ? "border-emerald-300 bg-emerald-50 text-emerald-600"
-              : "border-red-200 bg-red-50 text-red-500"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-600 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+              : "border-red-200 bg-red-50 text-red-500 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
           }`}
         >
           {active ? (

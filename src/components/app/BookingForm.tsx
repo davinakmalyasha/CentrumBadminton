@@ -121,9 +121,10 @@ export default function BookingForm({
 
   return (
     <form action={formAction} className="space-y-4">
-      {/* hidden mirrors so FormData always has values */}
-      <input type="hidden" name="start_hour" value={startH ?? ""} />
-      <input type="hidden" name="end_hour" value={endH ?? ""} />
+      {/* Hidden mirrors exist only for state set by buttons/selects without
+          a native name. Time selects carry their own names, so they must NOT
+          be mirrored here — duplicate ids made the <label htmlFor> point at
+          a hidden input instead of the visible control. */}
       <input type="hidden" name="court_id" value={courtId} />
       <input type="hidden" name="source" value={source} />
 
@@ -187,6 +188,7 @@ export default function BookingForm({
             </label>
             <select
               id="start_hour"
+              name="start_hour"
               value={startH ?? ""}
               onChange={(e) => {
                 setStartH(e.target.value ? Number(e.target.value) : null);
@@ -215,6 +217,7 @@ export default function BookingForm({
             <div className="flex gap-1.5">
               <select
                 id="end_hour"
+                name="end_hour"
                 value={endH ?? ""}
                 onChange={(e) => setEndH(e.target.value ? Number(e.target.value) : null)}
                 className={field}
@@ -366,12 +369,12 @@ export default function BookingForm({
         <label
           htmlFor="unconfirmed"
           className="flex cursor-pointer items-center justify-between gap-3 border-l-2 border-amber-500 pl-3"
-          title="Simpan sebagai provisional — konfirmasi nanti dari tombol Confirm di jadwal"
+          title="Centang agar booking disimpan sebagai pending, bukan langsung terkonfirmasi"
         >
           <span className="flex items-center gap-2">
             <ClipboardList className="h-4 w-4 text-amber-500" aria-hidden="true" />
             <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
-              Konfirmasi Booking
+              Simpan sebagai pending (belum konfirmasi)
             </span>
             <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-600 uppercase dark:text-amber-400">
               Pending

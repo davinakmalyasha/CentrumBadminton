@@ -1,15 +1,58 @@
 "use client";
 
-import { useActionState } from "react";
-import { Plus } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
+import { Check, Plus } from "lucide-react";
 import { createExpense, type ActionState } from "@/app/app/(protected)/actions";
 
 const initial: ActionState = { error: null };
 
 const CATEGORIES = ["Listrik", "Gaji", "Sewa", "Perlengkapan", "Shuttlecock", "Lain-lain"];
 
+/**
+ * Expenses used to leave the form exactly as submitted after a successful
+ * save: no confirmation, no cleared fields, and the submit button live again.
+ * On a slow connection that is an invitation to double-submit the same
+ * expense. The fields are keyed and remounted after success, matching the
+ * PaymentForm pattern.
+ */
 export default function ExpenseForm({ today }: { today: string }) {
+  const [formKey, setFormKey] = useState(0);
+  const [justSaved, setJustSaved] = useState(false);
+
+  return (
+    <div className="space-y-2">
+      {justSaved ? (
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <Check className="mr-1 inline h-3.5 w-3.5" />
+          Pengeluaran tercatat. Form sudah dikosongkan.
+        </p>
+      ) : null}
+      <ExpenseFields
+        key={formKey}
+        today={today}
+        onSaved={() => {
+          setJustSaved(true);
+          setFormKey((k) => k + 1);
+        }}
+      />
+    </div>
+  );
+}
+
+function ExpenseFields({
+  today,
+  onSaved,
+}: {
+  today: string;
+  onSaved: () => void;
+}) {
   const [state, formAction, pending] = useActionState(createExpense, initial);
+
+  useEffect(() => {
+    if (state.ok) onSaved();
+    // `onSaved` only bumps a key in the parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.ok]);
 
   const field =
     "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";

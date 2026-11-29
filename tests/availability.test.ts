@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   addDaysISO,
   buildSlots,
+  computeOccupancy,
   computePrice,
   durationHours,
+  formatDateID,
   formatHours,
   formatIDR,
   formatK,
@@ -13,6 +15,8 @@ import {
   minutesToHHMM,
   minutesToLabel,
   isInPlay,
+  occupancyPercent,
+  pricingRuleFor,
   timeLabel,
   type PricingInfo,
 } from "../src/lib/availability";
@@ -242,5 +246,105 @@ describe("minutesLeft", () => {
 
   it("never goes negative once the slot is over", () => {
     expect(minutesLeft("20:30", 21 * 60)).toBe(0);
+  });
+});
+
+describe("formatDateID", () => {
+  it("renders an ISO date instead of the database string", () => {
+    expect(formatDateID("2026-11-30")).toBe("30 Nov 2026");
+    expect(formatDateID("2026-11-30")).not.toBe("2026-11-30");
+  });
+  it("leaves junk alone", () => {
+    expect(formatDateID("not-a-date")).toBe("not-a-date");
+  });
+});
+
+describe("occupancyPercent", () => {
+  it("rounds the ratio", () => {
+    expect(occupancyPercent(1, 32)).toBe(3);
+    expect(occupancyPercent(0.75, 32)).toBe(2);
+  });
+  it("returns null instead of inventing a denominator", () => {
+    expect(occupancyPercent(3, null)).toBeNull();
+    expect(occupancyPercent(3, 0)).toBeNull();
+  });
+});
+
+describe("computeOccupancy", () => {
+  it("keeps minutes for both booked and sellable hours", () => {
+    const result = computeOccupancy({
+      bookings: [
+        { start_time: "19:30:00", end_time: "20:15:00" },
+        { start_time: "07:00:00", end_time: "08:00:00" },
+      ],
+      courtCount: 2,
+      openTime: "07:00:00",
+      closeTime: "23:00:00",
+      days: 1,
+    });
+    expect(result.bookedHours).toBe(1.75);
+    expect(result.capacityHours).toBe(32);
+    expect(result.percent).toBe(5);
+  });
+
+  it("counts a half-hour booking as half an hour", () => {
+    const result = computeOccupancy({
+      bookings: [{ start_time: "07:00", end_time: "07:30" }],
+      courtCount: 1,
+      openTime: "07:00",
+      closeTime: "23:00",
+    });
+    expect(result.bookedHours).toBe(0.5);
+    expect(result.percent).toBe(3);
+  });
+
+  it("uses the period length for monthly capacity", () => {
+    const result = computeOccupancy({
+      bookings: [],
+      courtCount: 2,
+      openTime: "08:00",
+      closeTime: "16:00",
+      days: 3,
+    });
+    expect(result.capacityHours).toBe(48);
+    expect(result.percent).toBe(0);
+  });
+
+  it("returns null capacity without hours or courts", () => {
+    expect(
+      computeOccupancy({
+        bookings: [{ start_time: "09:00", end_time: "10:00" }],
+        courtCount: 2,
+        openTime: null,
+        closeTime: null,
+      })
+    ).toEqual({ bookedHours: 1, capacityHours: null, percent: null });
+
+    expect(
+      computeOccupancy({
+        bookings: [],
+        courtCount: 0,
+        openTime: "07:00",
+        closeTime: "23:00",
+      }).percent
+    ).toBeNull();
+  });
+});
+
+describe("pricingRuleFor", () => {
+  const rules = [
+    { valid_from: "2026-12-15", price_day: 60000 },
+    { valid_from: "2026-10-01", price_day: 50000 },
+    { valid_from: "2026-01-01", price_day: 40000 },
+  ];
+
+  it("ignores future rules when labelling the rule in force", () => {
+    expect(pricingRuleFor(rules, "2026-11-30")?.price_day).toBe(50000);
+  });
+
+  it("picks the newest rule on or before the date", () => {
+    expect(pricingRuleFor(rules, "2026-12-15")?.price_day).toBe(60000);
+    expect(pricingRuleFor(rules, "2026-10-01")?.price_day).toBe(50000);
+    expect(pricingRuleFor(rules, "2025-12-31")).toBeNull();
   });
 });

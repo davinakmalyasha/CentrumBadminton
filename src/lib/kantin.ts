@@ -35,6 +35,33 @@ export function cartTotal(
   return lines.reduce((sum, l) => sum + (priceById[l.product_id] ?? 0) * l.qty, 0);
 }
 
+/**
+ * A voided sale is kept as a record but is not money: refunds already
+ * returned it to the customer. Every revenue/transaction total filters on
+ * this before summing.
+ */
+export function isLiveSale(sale: { voided_at?: string | null }): boolean {
+  return !sale.voided_at;
+}
+
+/** Revenue + live transaction count, with voided rows excluded. */
+export function summarizeSales<
+  T extends { total: number; voided_at?: string | null },
+>(sales: ReadonlyArray<T>): { revenue: number; count: number; voidedCount: number } {
+  let revenue = 0;
+  let count = 0;
+  let voidedCount = 0;
+  for (const sale of sales) {
+    if (!isLiveSale(sale)) {
+      voidedCount++;
+      continue;
+    }
+    revenue += Number(sale.total ?? 0);
+    count++;
+  }
+  return { revenue, count, voidedCount };
+}
+
 /** COGS from priced snapshot lines (server data shape) */
 export function linesCOGS(lines: Array<{ qty: number; unit_cost: number }>): number {
   return lines.reduce((sum, l) => sum + l.unit_cost * l.qty, 0);

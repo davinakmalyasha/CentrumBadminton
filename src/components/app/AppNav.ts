@@ -11,6 +11,8 @@ import {
   Repeat,
   Settings,
   ShoppingBasket,
+  Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -40,7 +42,13 @@ export const PRIMARY_NAV: NavItem[] = [
     desc: "Booking rutin",
     ownerOnly: true,
   },
-  { href: "/app/kantin", label: "Kantin", icon: ShoppingBasket, desc: "Kasir & stok" },
+  {
+    href: "/app/pelanggan",
+    label: "Pelanggan",
+    icon: Users,
+    desc: "Direktori & WhatsApp",
+  },
+  { href: "/app/kantin", label: "Kantin", icon: ShoppingBasket, desc: "Kasir & produk" },
   {
     href: "/app/ai",
     label: "AI Asisten",
@@ -52,15 +60,36 @@ export const PRIMARY_NAV: NavItem[] = [
 
 export const OWNER_NAV: NavItem[] = [
   { href: "/app/laporan", label: "Laporan", icon: BarChart3, desc: "Omzet & rekap" },
+  {
+    href: "/app/pembayaran",
+    label: "Pembayaran",
+    icon: Wallet,
+    desc: "Tagihan & pelunasan",
+  },
   { href: "/app/blokir", label: "Blokir", icon: Ban, desc: "Tutup slot lapangan" },
 ];
 
 export const KANTIN_NAV: NavItem[] = [
   { href: "/app/kantin", label: "Kasir", icon: ShoppingBasket },
-  { href: "/app/kantin/stok", label: "Stok", icon: Package },
-  { href: "/app/kantin/produk", label: "Produk", icon: ClipboardList },
+  {
+    href: "/app/kantin/stok",
+    label: "Stok",
+    icon: Package,
+    ownerOnly: true,
+  },
+  {
+    href: "/app/kantin/produk",
+    label: "Produk",
+    icon: ClipboardList,
+    ownerOnly: true,
+  },
   { href: "/app/kantin/riwayat", label: "Riwayat", icon: History },
 ];
+
+/** Kantin's own tab bar. Stok/Produk are owner-only endpoints. */
+export function kantinSubnavItems(isOwner: boolean): NavItem[] {
+  return KANTIN_NAV.filter((i) => !i.ownerOnly || isOwner);
+}
 
 export const SETTINGS_NAV: NavItem[] = [
   { href: "/app/pengaturan", label: "Pengaturan", icon: Settings, desc: "Lapangan, harga, staff" },
@@ -84,10 +113,11 @@ export function isActivePath(pathname: string, href: string): boolean {
 export function drawerSections(isOwner: boolean): NavSection[] {
   const primary = PRIMARY_NAV.filter((i) => !i.ownerOnly || isOwner);
   const sections: NavSection[] = [{ title: "Menu Utama", items: primary }];
+  // SETTINGS_NAV is owner-only: its page calls requireOwnerPage. Showing it
+  // in the staff drawer was a dead end — every tap redirected straight back
+  // to Beranda.
   if (isOwner) {
     sections.push({ title: "Menu Owner", items: [...OWNER_NAV, ...SETTINGS_NAV] });
-  } else {
-    sections.push({ title: "Lainnya", items: SETTINGS_NAV });
   }
   return sections;
 }

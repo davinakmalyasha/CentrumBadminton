@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { requireStaffPage } from "@/lib/guard";
+import { requireOwnerPage } from "@/lib/guard";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import { formatIDR } from "@/lib/availability";
+import { isLiveSale, summarizeSales } from "@/lib/kantin";
 import { proxyFetch } from "@/lib/proxy/client";
 import { PROXY_PREFIX } from "@/lib/env";
 import { ChevronLeft, ChevronRight, Download, ShoppingBasket } from "lucide-react";
@@ -15,6 +16,29 @@ import {
 
 export const metadata = { title: "Kantin · Centrum Manager" };
 
+/** One month of sales is requested up to this many rows. */
+const SALES_CAP = 1000;
+/**
+ * Line items live behind one request per sale. Detail aggregates are built
+ * from at most this many sales; beyond it the report says so instead of
+ * presenting a partial modal/profit as final.
+ */
+const DETAIL_CAP = 500;
+
+type SaleRow = {
+  id: string;
+  total: number;
+  created_at: string;
+  voided_at: string | null;
+};
+
+type ItemRow = {
+  qty: number;
+  unit_price: number;
+  unit_cost: number;
+  product_name: string;
+};
+
 export default async function LaporanKantinPage({
   searchParams,
 }: {
@@ -25,56 +49,56 @@ export default async function LaporanKantinPage({
   const start = monthStart(month);
   const endEx = monthEndExclusive(month);
 
-  const supabase = await requireStaffPage();
+  const supabase = await requireOwnerPage();
   const kantinSalesRes = await supabase
     .from("kantin_sales")
-    .select("id,total,created_at")
+    .select("id,total,created_at,voided_at")
     .gte("created_at", `${start}T00:00:00+07:00`)
-    .lt("created_at", `${endEx}T00:00:00+07:00`);
-
-  const kantinSales = (kantinSalesRes.data ?? []) as Array<{
-    id: string;
-    total: number;
-    created_at: string;
-  }>;
+    .lt("created_at", `${endEx}T00:00:00+07:00`)
+    .limit(SALES_CAP);
 
   const readError = firstError(kantinSalesRes);
 
-  // Real COGS + top products via GET /kantin/sales/{id}/items
-  // (one sale at a time; month scope is small — cap at 500 sales).
-  const kantinItems: Array<{
-    qty: number;
-    unit_price: number;
-    unit_cost: number;
-    product_name: string;
-  }> = [];
-  if (!readError) {
-    await Promise.all(
-      kantinSales.slice(0, 500).map(async (s) => {
-        try {
-          const res = await proxyFetch<{
-            items: Array<{
-              qty: number;
-              unit_price: number;
-              unit_cost: number;
-              product_name: string;
-            }>;
-          }>(`${PROXY_PREFIX}/kantin/sales/${s.id}/items`);
-          for (const it of res.items ?? []) kantinItems.push(it);
-        } catch {
-          /* one bad sale must not kill the report */
-        }
-      })
-    );
-  }
+  const rawSales = (kantinSalesRes.data ?? []) as SaleRow[];
+  // A voided sale is a record of a refund, not takings. Every revenue,
+  // transaction-count, COGS and top-product aggregate below uses the live
+  // subset; the row itself is still visible in Kantin → Riwayat.
+  const salesSummary = summarizeSales(rawSales);
+  const kantinSales = rawSales.filter(isLiveSale);
+  const salesTruncated = kantinSalesRes.truncated === true;
+  const salesAtCap = rawSales.length >= SALES_CAP;
 
-  const kRevenue = kantinSales.reduce((a, s) => a + Number(s.total ?? 0), 0);
+  // Real COGS + top products via GET /kantin/sales/{id}/items
+  // (one sale at a time; cap the detail fan-out so a busy month cannot
+  // turn the report into hundreds of sequential proxy calls).
+  const detailSales = kantinSales.slice(0, DETAIL_CAP);
+  const itemResults = await Promise.all(
+    detailSales.map(async (s) => {
+      try {
+        const res = await proxyFetch<{ items: ItemRow[] }>(
+          `${PROXY_PREFIX}/kantin/sales/${s.id}/items`
+        );
+        return { ok: true as const, items: res.items ?? [] };
+      } catch {
+        // One bad sale must not kill the report, but it must not be
+        // silently presented as a sale with zero items either.
+        return { ok: false as const, items: [] as ItemRow[] };
+      }
+    })
+  );
+  const detailFailures = itemResults.filter((r) => !r.ok).length;
+  const detailsCapped = kantinSales.length > DETAIL_CAP;
+  const detailsIncomplete = detailFailures > 0 || detailsCapped;
+  const detailsUnknown = detailSales.length > 0 && detailFailures === detailSales.length;
+  const kantinItems = itemResults.flatMap((r) => r.items);
+
+  const kRevenue = salesSummary.revenue;
   const kCogs = kantinItems.reduce(
     (a, i) => a + Number(i.unit_cost ?? 0) * Number(i.qty ?? 0),
     0
   );
   const kProfit = kRevenue - kCogs;
-  const kTransactions = kantinSales.length;
+  const kTransactions = salesSummary.count;
   const kQty = kantinItems.reduce((a, i) => a + Number(i.qty ?? 0), 0);
   const topMap = new Map<string, { qty: number; revenue: number }>();
   for (const i of kantinItems) {
@@ -89,6 +113,19 @@ export default async function LaporanKantinPage({
   ]
     .sort((a, b) => b[1].revenue - a[1].revenue)
     .slice(0, 5);
+
+  const detailWarning = detailsIncomplete
+    ? [
+        detailFailures > 0
+          ? `${detailFailures} rincian transaksi gagal dimuat`
+          : null,
+        detailsCapped
+          ? `hanya ${DETAIL_CAP} dari ${kTransactions} transaksi pertama yang dimuat`
+          : null,
+      ]
+        .filter(Boolean)
+        .join("; ")
+    : null;
 
   return (
     <div className="space-y-4">
@@ -117,80 +154,119 @@ export default async function LaporanKantinPage({
       {readError ? (
         <DataUnavailable detail={readError} />
       ) : (
-        <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-zinc-900 dark:text-zinc-50">
-              <ShoppingBasket className="h-4 w-4" /> Kantin
-            </h2>
-            <div className="flex gap-1">
-              <a
-                href={`/api/reports/export?type=kantin&month=${month}`}
-                className="manager-tap inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
-              >
-                <Download className="h-3 w-3" /> CSV
-              </a>
-              <a
-                href={`/api/reports/export?type=kantin&month=${month}&format=xlsx`}
-                className="manager-tap inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2 py-1 text-[10px] font-black text-white"
-              >
-                <Download className="h-3 w-3" /> Excel
-              </a>
-            </div>
-          </div>
-          {kQty === 0 ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Belum ada penjualan kantin bulan ini.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-zinc-100 py-2 dark:bg-zinc-800">
-                  <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
-                    Omzet
-                  </p>
-                  <p className="text-sm font-black text-zinc-900 dark:text-zinc-50">
-                    {formatIDR(kRevenue)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-zinc-100 py-2 dark:bg-zinc-800">
-                  <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
-                    Modal
-                  </p>
-                  <p className="text-sm font-black text-red-500">
-                    −{formatIDR(kCogs)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-emerald-50 py-2">
-                  <p className="text-[10px] font-bold uppercase text-emerald-600">
-                    Laba kotor
-                  </p>
-                  <p className="text-sm font-black text-emerald-700">
-                    {formatIDR(kProfit)}
-                  </p>
-                </div>
-              </div>
-              <p className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
-                {kQty} item · {kTransactions} transaksi
-              </p>
-              <ul className="space-y-1">
-                {kTop.map(([name, t], idx) => (
-                  <li key={name} className="flex items-center gap-2 text-xs">
-                    <span className="w-4 text-center font-black text-zinc-500 dark:text-zinc-400">
-                      {idx + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-semibold text-zinc-800 dark:text-zinc-100">
-                      {name}
-                    </span>
-                    <span className="text-zinc-500 dark:text-zinc-400">{t.qty}×</span>
-                    <span className="w-20 flex-shrink-0 text-right font-bold text-zinc-900 dark:text-zinc-50">
-                      {formatIDR(t.revenue)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+        <>
+          {(salesTruncated || salesAtCap || detailWarning) && (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+            >
+              {(salesTruncated || salesAtCap) && (
+                <p>
+                  {salesTruncated
+                    ? `Data penjualan bulan ini melebihi batas ${SALES_CAP} baris, jadi Omzet dan jumlah transaksi hanya menghitung bagian yang terambil.`
+                    : `Data penjualan bulan ini mencapai batas ${SALES_CAP} baris; jika ada transaksi lain, Omzet dan jumlah transaksi di atas belum menghitungnya.`}
+                </p>
+              )}
+              {detailWarning && (
+                <p className={salesTruncated || salesAtCap ? "mt-1" : undefined}>
+                  Modal, laba, dan produk terlaris dihitung dari rincian yang
+                  berhasil dimuat ({detailWarning}).
+                </p>
+              )}
             </div>
           )}
-        </section>
+
+          <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-extrabold text-zinc-900 dark:text-zinc-50">
+                <ShoppingBasket className="h-4 w-4" /> Kantin
+              </h2>
+              <div className="flex gap-1">
+                <a
+                  href={`/api/reports/export?type=kantin&month=${month}`}
+                  className="manager-tap inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-[10px] font-bold text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
+                >
+                  <Download className="h-3 w-3" /> CSV
+                </a>
+                <a
+                  href={`/api/reports/export?type=kantin&month=${month}&format=xlsx`}
+                  className="manager-tap inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2 py-1 text-[10px] font-black text-white"
+                >
+                  <Download className="h-3 w-3" /> Excel
+                </a>
+              </div>
+            </div>
+            {kTransactions === 0 ? (
+              <div className="space-y-1">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Belum ada penjualan kantin bulan ini.
+                </p>
+                {salesSummary.voidedCount > 0 && (
+                  <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {salesSummary.voidedCount} penjualan dibatalkan tidak
+                    dihitung sebagai omzet.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-zinc-100 py-2 dark:bg-zinc-800">
+                    <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
+                      Omzet
+                    </p>
+                    <p className="text-sm font-black text-zinc-900 dark:text-zinc-50">
+                      {formatIDR(kRevenue)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-zinc-100 py-2 dark:bg-zinc-800">
+                    <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
+                      Modal
+                    </p>
+                    <p className="text-sm font-black text-red-500">
+                      {detailsUnknown ? "—" : `−${formatIDR(kCogs)}`}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-emerald-50 py-2">
+                    <p className="text-[10px] font-bold uppercase text-emerald-600">
+                      Laba kotor
+                    </p>
+                    <p className="text-sm font-black text-emerald-700">
+                      {detailsUnknown ? "—" : formatIDR(kProfit)}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
+                  {detailsUnknown
+                    ? "Rincian item tidak tersedia"
+                    : `${kQty} item${detailsIncomplete ? " (sebagian)" : ""}`}{" "}
+                  · {kTransactions} transaksi
+                  {salesSummary.voidedCount > 0
+                    ? ` · ${salesSummary.voidedCount} dibatalkan`
+                    : ""}
+                </p>
+                {kTop.length > 0 && (
+                  <ul className="space-y-1">
+                    {kTop.map(([name, t], idx) => (
+                      <li key={name} className="flex items-center gap-2 text-xs">
+                        <span className="w-4 text-center font-black text-zinc-500 dark:text-zinc-400">
+                          {idx + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-semibold text-zinc-800 dark:text-zinc-100">
+                          {name}
+                        </span>
+                        <span className="text-zinc-500 dark:text-zinc-400">{t.qty}×</span>
+                        <span className="w-20 flex-shrink-0 text-right font-bold text-zinc-900 dark:text-zinc-50">
+                          {formatIDR(t.revenue)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

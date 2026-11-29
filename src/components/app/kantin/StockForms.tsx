@@ -61,7 +61,7 @@ function StockAdjustFields({
     <form action={formAction} className="mt-2 space-y-2 border-t border-zinc-200 pt-2.5 dark:border-zinc-800">
       <input type="hidden" name="product_id" value={productId} />
       <div className="grid grid-cols-3 gap-1.5">
-        <select name="reason" className={`${field} py-2 text-xs`} defaultValue="restock">
+        <select name="reason" aria-label="Alasan penyesuaian stok" className={`${field} py-2 text-xs`} defaultValue="restock">
           <option value="restock">+ Restock</option>
           <option value="waste">− Rusak/Habis</option>
           <option value="correction">= Stok opname (hasil hitung)</option>
@@ -71,6 +71,7 @@ function StockAdjustFields({
           inputMode="numeric"
           required
           placeholder={String(stock)}
+          aria-label="Jumlah stok"
           title="Restock/rusak: jumlah yang bertambah atau berkurang. Opname: hasil hitung fisik — sistem menghitung selisihnya."
           className={`${field} py-2 text-xs`}
         />
@@ -85,6 +86,7 @@ function StockAdjustFields({
       <input
         name="note"
         placeholder="Catatan (opsional — cth. beli 2 krat)"
+        aria-label="Catatan stok"
         className={`${field} py-1.5 text-[11px]`}
       />
       {state.error && <p className="text-[10px] font-semibold text-red-500">{state.error}</p>}

@@ -3,7 +3,8 @@ import { PROXY_PREFIX } from "@/lib/env";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { addDaysISO, formatIDR, todayISO } from "@/lib/availability";
+import { addDaysISO, formatDateID, formatIDR, todayISO } from "@/lib/availability";
+import { isLiveSale, summarizeSales } from "@/lib/kantin";
 import VoidSaleButton from "@/components/app/kantin/VoidSaleButton";
 
 export const metadata = { title: "Kantin · Riwayat · Centrum Manager" };
@@ -53,7 +54,8 @@ supabase
       )
       .gte("created_at", `${date}T00:00:00+07:00`)
       .lt("created_at", `${next}T00:00:00+07:00`)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(1000),
     supabase.rpc("is_owner"),
   ]);
   const owner = ownerRes.data === true;
@@ -62,13 +64,18 @@ supabase
   // but they are not part of the day's takings. Counting them was possible
   // only because voiding used to delete the row, so the total quietly grew
   // by exactly the amounts the owner had just given back.
+  //
+  // Totals come from every row the query returned, not just the 100 rows
+  // whose line items are shown below; otherwise a busy day under-reported
+  // its takings without saying so.
   const rawSales = (salesRes.data ?? []) as unknown as SRow[];
-  const voidedCount = rawSales.filter((s) => s.voided_at).length;
+  const salesSummary = summarizeSales(rawSales);
+  const voidedCount = salesSummary.voidedCount;
   // Line items live behind GET /kantin/sales/{id}/items — fetch per
-  // recent sale (one day's worth; cap 100) instead of the dead join.
-const sales = await Promise.all(
-    (salesRes.data ?? []).slice(0, 100).map(async (sRaw: unknown) => {
-      const s = sRaw as SRow;
+  // recent sale for the visible list (cap 100) instead of the dead join.
+  const displaySales = rawSales.slice(0, 100);
+  const sales = await Promise.all(
+    displaySales.map(async (s) => {
       try {
         const res = await proxyFetch<{
           items: Array<{ id: string; product_name: string; qty: number; unit_price: number }>;
@@ -85,12 +92,13 @@ const sales = await Promise.all(
     (a, b) => Number(Boolean(a.voided_at)) - Number(Boolean(b.voided_at))
   );
   // Only the live sales count towards the day's takings.
-  const dayTotal = sales
-    .filter((s) => !s.voided_at)
+  const dayTotal = salesSummary.revenue;
+  const cash = rawSales
+    .filter((s) => isLiveSale(s) && s.method === "cash")
     .reduce((a, s) => a + Number(s.total), 0);
-  const cash = sales
-    .filter((s) => !s.voided_at && s.method === "cash")
-    .reduce((a, s) => a + Number(s.total), 0);
+  const listCapped = rawSales.length > displaySales.length;
+  const queryTruncated = salesRes.truncated === true;
+  const queryAtCap = rawSales.length >= 1000;
 
   return (
     <div className="space-y-4">
@@ -104,11 +112,11 @@ const sales = await Promise.all(
         </Link>
         <div className="text-center">
           <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
-            {date === today ? "Hari Ini" : date}
+            {date === today ? "Hari Ini" : formatDateID(date)}
           </h1>
           {date === today && (
             <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-              {date}
+              {formatDateID(date)}
             </p>
           )}
         </div>
@@ -129,12 +137,26 @@ const sales = await Promise.all(
         </p>
         <p className="mt-1 text-3xl font-black tracking-tight">{formatIDR(dayTotal)}</p>
 <p className="mt-1 text-xs font-semibold text-zinc-300/80">
-          Cash {formatIDR(cash)} · QRIS {formatIDR(dayTotal - cash)} · {sales.length} transaksi
+          Cash {formatIDR(cash)} · QRIS {formatIDR(dayTotal - cash)} · {rawSales.length}{" "}
+          transaksi
           {voidedCount > 0 ? ` · ${voidedCount} dibatalkan` : ""}
         </p>
       </div>
 
-      {sales.length === 0 ? (
+      {(queryTruncated || queryAtCap || listCapped) && (
+        <p
+          role="status"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+        >
+          {queryTruncated
+            ? "Data penjualan hari ini melebihi batas tampilan, jadi total di atas hanya menghitung bagian yang terambil."
+            : queryAtCap
+              ? "Data penjualan hari ini mencapai batas 1.000 baris; jika ada transaksi lain, total di atas belum menghitungnya."
+              : `Menampilkan ${displaySales.length} transaksi terbaru dari ${rawSales.length}; total tetap menghitung semua transaksi yang termuat.`}
+        </p>
+      )}
+
+      {rawSales.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
           Belum ada penjualan di tanggal ini.
         </p>

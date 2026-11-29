@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { createClient } from "@/lib/proxy/client";
+import { requireOwnerPage } from "@/lib/guard";
 import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
-import PaymentForm from "@/components/app/PaymentForm";
-import DeletePaymentButton from "@/components/app/DeletePaymentButton";
 import {
   addDaysISO,
   durationHours,
@@ -14,6 +12,17 @@ import {
 } from "@/lib/availability";
 
 export const metadata = { title: "Riwayat Booking · Centrum Manager" };
+
+const WIB = "Asia/Jakarta";
+
+function formatBookingDay(iso: string): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: WIB,
+  }).format(new Date(`${iso}T00:00:00+07:00`));
+}
 
 function PayBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; cls: string }> = {
@@ -39,11 +48,17 @@ function PayBadge({ status }: { status: string }) {
   );
 }
 
+/**
+ * Booking history is read-only now. This page used to embed PaymentForm and
+ * DeletePaymentButton, so the same payment could be recorded (or deleted)
+ * from two different screens. /app/pembayaran is the canonical cashier
+ * screen; this page only links there, prefilled with the booking's date.
+ */
 export default async function RiwayatPage() {
   const today = todayISO();
   const from = addDaysISO(today, -30);
 
-  const supabase = await createClient();
+  const supabase = await requireOwnerPage();
   const [bookingsRes, paymentsRes] = await Promise.all([
     supabase
       .from("bookings")
@@ -62,6 +77,11 @@ export default async function RiwayatPage() {
   ]);
 
   const readError = firstError(bookingsRes, paymentsRes);
+  const capped = [
+    bookingsRes.truncated ? "booking" : null,
+    paymentsRes.truncated ? "pembayaran" : null,
+  ].filter((x): x is string => x !== null);
+
   const bookings = (bookingsRes.data ?? []) as Array<{
     id: string;
     booking_date: string;
@@ -105,6 +125,23 @@ export default async function RiwayatPage() {
 
   return (
     <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+          Riwayat Booking
+        </h1>
+        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          30 hari terakhir · hanya baca. Pembayaran dicatat di menu Pembayaran.
+        </p>
+      </div>
+
+      {capped.length > 0 && !readError && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Data dibatasi oleh server ({capped.join(" & ")}). Sebagian baris lama
+          tidak ditampilkan, jadi angka di bawah bisa kurang dari total
+          sebenarnya.
+        </p>
+      )}
+
       {readError ? (
         <DataUnavailable detail={readError} />
       ) : bookings.length === 0 ? (
@@ -117,8 +154,8 @@ export default async function RiwayatPage() {
         <>
           {unpaidCount > 0 && (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-              {unpaidCount} booking belum lunas. Catat pelunasan langsung di
-              bloknya masing-masing.
+              {unpaidCount} booking belum lunas. Buka menu Pembayaran untuk
+              mencatat DP atau pelunasan.
             </p>
           )}
 
@@ -136,15 +173,8 @@ export default async function RiwayatPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50">
-                        {new Intl.DateTimeFormat("id-ID", {
-                          weekday: "short",
-                          day: "numeric",
-                          month: "short",
-                          timeZone: "Asia/Jakarta",
-                        }).format(
-                          new Date(`${b.booking_date}T00:00:00+07:00`)
-                        )}{" "}
-                        · {timeLabel(b.start_time)}–{timeLabel(b.end_time)}
+                        {formatBookingDay(b.booking_date)} ·{" "}
+                        {timeLabel(b.start_time)}–{timeLabel(b.end_time)}
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
@@ -181,11 +211,8 @@ export default async function RiwayatPage() {
                             {p.method === "qris" ? "QRIS" : "Tunai"}
                             {p.note ? ` · ${p.note}` : ""}
                           </span>
-                          <span className="flex shrink-0 items-center gap-1.5">
-                            <span className="font-bold text-zinc-700 dark:text-zinc-200">
-                              {formatIDR(Number(p.amount))}
-                            </span>
-                            <DeletePaymentButton paymentId={p.id} />
+                          <span className="shrink-0 font-bold text-zinc-700 dark:text-zinc-200">
+                            {formatIDR(Number(p.amount))}
                           </span>
                         </li>
                       ))}
@@ -193,12 +220,12 @@ export default async function RiwayatPage() {
                   )}
 
                   {outstanding > 0 && b.status !== "no_show" && (
-                    <div className="mt-2.5">
-                      <PaymentForm
-                        bookingId={b.id}
-                        outstanding={outstanding}
-                      />
-                    </div>
+                    <Link
+                      href={`/app/pembayaran?date=${b.booking_date}`}
+                      className="manager-tap mt-2.5 inline-flex min-h-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      Catat pembayaran · {formatIDR(outstanding)}
+                    </Link>
                   )}
                 </li>
               );
@@ -210,7 +237,7 @@ export default async function RiwayatPage() {
               href="/app/pembayaran"
               className="manager-tap rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              Tutup hari ini &amp; tagihan — Bayar
+              Buka menu Pembayaran
             </Link>
             <Link
               href="/app/pelanggan"

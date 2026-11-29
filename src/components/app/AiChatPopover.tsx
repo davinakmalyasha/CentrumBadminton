@@ -13,21 +13,36 @@ import { Bot, Maximize2, X } from "lucide-react";
 import AiChat from "./AiChat";
 import { useRole } from "./RoleContext";
 import { isActivePath } from "./AppNav";
+import { useModalFocus } from "./ModalFocus";
 import { placePanel, type PanelBox } from "@/lib/popover";
 
 const DESKTOP_WIDTH = 420;
 const DESKTOP_HEIGHT = 560;
 const DESKTOP_QUERY = "(min-width: 1024px)";
 
+/** Reads the device's bottom safe-area without a layout-wide CSS variable. */
+function safeAreaBottom(): number {
+  if (typeof document === "undefined") return 0;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none";
+  document.body.appendChild(probe);
+  const value = probe.getBoundingClientRect().height;
+  probe.remove();
+  return value;
+}
+
 function measure(trigger: HTMLElement) {
   const rect = trigger.getBoundingClientRect();
   const width = window.innerWidth;
   const height = window.innerHeight;
   const isDesktop = window.matchMedia(DESKTOP_QUERY).matches;
+  // Keep the panel above the home indicator / bottom nav on mobile.
+  const usableHeight = Math.max(0, height - safeAreaBottom());
 
-  return placePanel(rect, { width, height }, {
+  return placePanel(rect, { width, height: usableHeight }, {
     maxWidth: isDesktop ? DESKTOP_WIDTH : width,
-    maxHeight: isDesktop ? DESKTOP_HEIGHT : height,
+    maxHeight: isDesktop ? DESKTOP_HEIGHT : usableHeight,
   });
 }
 
@@ -44,6 +59,7 @@ export default function AiChatPopover({
   const { role } = useRole();
   const [box, setBox] = useState<PanelBox | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const lastPath = useRef(pathname);
 
   const measureBox = useCallback(() => {
@@ -60,27 +76,21 @@ export default function AiChatPopover({
 
   const close = useCallback(() => {
     onOpenChange(false);
-    triggerRef.current?.focus();
-  }, [onOpenChange, triggerRef]);
+  }, [onOpenChange]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, close]);
+  useModalFocus({
+    open,
+    containerRef: panelRef,
+    initialFocusRef: composerRef,
+    returnFocusRef: triggerRef,
+    onEscape: close,
+  });
 
   useEffect(() => {
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
     onOpenChange(false);
   }, [pathname, onOpenChange]);
-
-  useEffect(() => {
-    if (open) composerRef.current?.focus();
-  }, [open]);
 
   const aiActive = isActivePath(pathname, "/app/ai");
   const shown = open && box !== null;
@@ -97,9 +107,12 @@ export default function AiChatPopover({
       )}
 
       <div
+        ref={panelRef}
         id="ai-chat-popover"
         role="dialog"
+        aria-modal="true"
         aria-label="Asisten AI"
+        tabIndex={-1}
         style={
           box
             ? {
@@ -110,7 +123,7 @@ export default function AiChatPopover({
               }
             : undefined
         }
-        className={`fixed z-[60] flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/10 transition-[opacity,transform,visibility] duration-200 ease-out dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40 ${
+        className={`fixed z-[60] flex flex-col overflow-hidden overscroll-contain rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/10 transition-[opacity,transform,visibility] duration-200 ease-out dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40 ${
           shown
             ? "visible translate-y-0 opacity-100"
             : "invisible pointer-events-none -translate-y-1 opacity-0"

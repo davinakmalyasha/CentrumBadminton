@@ -5,6 +5,8 @@ import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import {
   addDaysISO,
   formatIDR,
+  minutesOf,
+  timeLabel,
   todayISO,
   type PricingInfo,
   type PricingRule,
@@ -16,6 +18,14 @@ import BookingActions from "@/components/app/BookingActions";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
 
 type Row = Booking & { courts: { name: string } | null };
+
+/**
+ * TimelineGrid works in whole-hour rows (its `Block` type has startHour /
+ * endHour). Keep the exact stored times alongside for the agenda so a
+ * 19:30–20:15 booking is labelled 19.30–20.15 even though the grid must
+ * paint whole rows.
+ */
+type AgendaBlock = Block & { startTime: string; endTime: string };
 
 export const metadata = { title: "Jadwal · Centrum Manager" };
 
@@ -69,32 +79,44 @@ export default async function JadwalPage({
   const p = pricingRes.data?.[0];
   const pricing: PricingInfo = p
     ? {
-        openHour: Number(p.open_time.slice(0, 2)),
-        closeHour: Number(p.close_time.slice(0, 2)),
-        dayEndHour: Number(p.day_end.slice(0, 2)),
+        openHour: Math.floor(minutesOf(p.open_time) / 60),
+        closeHour: Math.ceil(minutesOf(p.close_time) / 60),
+        dayEndHour: minutesOf(p.day_end) / 60,
         priceDay: Number(p.price_day),
         priceEvening: Number(p.price_evening),
       }
     : FALLBACK_PRICING;
 
-  const bookingBlocks: Block[] = bookings.map((b) => ({
-    id: b.id,
-    courtId: b.court_id,
-    startHour: Number(b.start_time.slice(0, 2)),
-    endHour: Number(b.end_time.slice(0, 2)),
-    label: b.customer_name,
-    status: b.status,
-    price: Number(b.override_price ?? b.computed_price),
-  }));
+  const bookingBlocks: AgendaBlock[] = bookings.map((b) => {
+    const startMin = minutesOf(b.start_time);
+    const endMin = minutesOf(b.end_time);
+    const startHour = Math.floor(startMin / 60);
+    // A minute-precise booking still has to occupy at least one grid row,
+    // and a 19:30 start belongs to the 19:00 row. The agenda below shows
+    // the exact interval.
+    return {
+      id: b.id,
+      courtId: b.court_id,
+      startHour,
+      endHour: Math.max(Math.ceil(endMin / 60), startHour + 1),
+      startTime: b.start_time,
+      endTime: b.end_time,
+      label: b.customer_name,
+      status: b.status,
+      price: Number(b.override_price ?? b.computed_price),
+    };
+  });
 
   // null court_id = all courts → expand into a block per active court
   const blockBlocks: Block[] = courtBlocks.flatMap((cb) => {
     const targets = cb.court_id ? [cb.court_id] : courts.map((c) => c.id);
+    const startHour = Math.floor(minutesOf(cb.start_time) / 60);
+    const endMin = minutesOf(cb.end_time);
     return targets.map((cid) => ({
       id: `${cb.id}:${cid}`,
       courtId: cid,
-      startHour: Number(cb.start_time.slice(0, 2)),
-      endHour: Number(cb.end_time.slice(0, 2)),
+      startHour,
+      endHour: Math.max(Math.ceil(endMin / 60), startHour + 1),
       label: cb.reason || "Ditutup",
       status: "blocked",
       price: 0,
@@ -195,7 +217,9 @@ export default async function JadwalPage({
                jadwal", which did not exist until now. */
             <ul className="space-y-2">
               {[...bookingBlocks]
-                .sort((a, b) => a.startHour - b.startHour)
+                .sort(
+                  (a, b) => minutesOf(a.startTime) - minutesOf(b.startTime)
+                )
                 .map((b) => (
                   <li
                     key={`agenda-${b.id}`}
@@ -203,8 +227,7 @@ export default async function JadwalPage({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="min-w-0 truncate text-xs font-bold text-zinc-900 dark:text-zinc-50">
-                        {String(b.startHour).padStart(2, "0")}.00–
-                        {String(b.endHour).padStart(2, "0")}.00{" "}
+                        {timeLabel(b.startTime)}–{timeLabel(b.endTime)}{" "}
                         <span className="ml-1 font-semibold text-zinc-500 dark:text-zinc-400">
                           {b.label}
                         </span>

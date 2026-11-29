@@ -85,13 +85,13 @@ export default async function BlokirPage() {
               return (
                 <li
                   key={b.id}
-                  className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50/60 px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/60 px-3.5 py-2.5 dark:border-red-900/60 dark:bg-red-950/30"
                 >
-                  <div>
-                    <p className="text-xs font-black text-red-600">
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-red-600 dark:text-red-300">
                       {d} · {String(b.start_time).slice(0, 5)}–{String(b.end_time).slice(0, 5)}
                     </p>
-                    <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                    <p className="text-[11px] font-semibold break-words text-zinc-600 dark:text-zinc-200">
                       {b.court_id ? courtName(b.court_id) : courtName(null)} · {b.reason}
                     </p>
                   </div>

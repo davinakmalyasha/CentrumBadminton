@@ -3,8 +3,10 @@ import {
   cartTotal,
   categoryLabel,
   grossProfit,
+  isLiveSale,
   linesCOGS,
   lowStockProducts,
+  summarizeSales,
 } from "../src/lib/kantin";
 
 describe("cartTotal", () => {
@@ -62,6 +64,32 @@ describe("lowStockProducts", () => {
   });
   it("empty input", () => {
     expect(lowStockProducts([])).toEqual([]);
+  });
+});
+
+describe("summarizeSales", () => {
+  it("excludes voided sales from revenue and the transaction count", () => {
+    const summary = summarizeSales([
+      { total: 25000, voided_at: null },
+      { total: 10000, voided_at: "2026-11-30T10:00:00+07:00" },
+      { total: 15000 },
+    ]);
+    expect(summary).toEqual({ revenue: 40000, count: 2, voidedCount: 1 });
+    // Regression: the dashboard and the kantin report used to sum `total`
+    // for every row, so a refunded sale inflated both revenue and COGS.
+    expect(summary.revenue).not.toBe(50000);
+  });
+
+  it("keeps a voided sale out of the live set but still countable", () => {
+    expect(isLiveSale({ voided_at: null })).toBe(true);
+    expect(isLiveSale({})).toBe(true);
+    expect(isLiveSale({ voided_at: "2026-11-30T10:00:00+07:00" })).toBe(false);
+  });
+
+  it("handles a month that only contains voided sales", () => {
+    expect(
+      summarizeSales([{ total: 20000, voided_at: "2026-11-30T10:00:00+07:00" }])
+    ).toEqual({ revenue: 0, count: 0, voidedCount: 1 });
   });
 });
 

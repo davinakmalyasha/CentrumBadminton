@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useActionState, useTransition } from "react";
-import { Plus, Save, Users, Wallet } from "lucide-react";
+import { Eye, EyeOff, Plus, Save, Users, Wallet } from "lucide-react";
 import {
   applyVenueHours,
   createPricingRule,
@@ -15,35 +15,63 @@ const initial: ActionState = { error: null };
 const STEP_UP_PATTERN = "(?:[0-9]{6}|[0-9a-fA-F]{16}|[0-9a-fA-F]{4}(?:-[0-9a-fA-F]{4}){3})";
 
 const field =
-  "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";
+  "min-h-[44px] min-w-0 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";
 const label =
   "mb-1 block text-xs font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
 
+/**
+ * A success banner must not stay on screen forever. The wrapped server action
+ * marks a fresh timestamp, and a timeout clears it again (each later success
+ * creates a new timestamp, resetting the timer).
+ */
+function useAutoClear(): { saved: boolean; markSaved: () => void } {
+  const [savedAt, setSavedAt] = useState(0);
+  useEffect(() => {
+    if (!savedAt) return;
+    const timer = setTimeout(() => setSavedAt(0), 4000);
+    return () => clearTimeout(timer);
+  }, [savedAt]);
+  return {
+    saved: savedAt > 0,
+    markSaved: () => setSavedAt(Date.now()),
+  };
+}
+
 export function NewCourtForm() {
-  const [state, formAction, pending] = useActionState(upsertCourt, initial);
+  const { saved, markSaved } = useAutoClear();
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionState, formData: FormData) => {
+      const next = await upsertCourt(prev, formData);
+      if (next.ok) markSaved();
+      return next;
+    },
+    initial
+  );
 
   return (
     <form action={formAction} className="flex items-end gap-2">
       <input type="hidden" name="court_id" value="" />
       <input type="hidden" name="sort_order" value={9} />
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <label htmlFor="ncname" className={label}>
           Tambah lapangan baru
         </label>
         <input id="ncname" name="name" required placeholder="cth. Lapangan 3 (VIP)" className={field} />
         {state.error && (
-          <p className="mt-1 text-[10px] font-semibold text-red-500">{state.error}</p>
+          <p role="alert" className="mt-1 text-[10px] font-semibold text-red-500 dark:text-red-400">{state.error}</p>
         )}
-        {state.ok && (
-          <p className="mt-1 text-[10px] font-semibold text-emerald-600">Lapangan ditambahkan</p>
+        {saved && (
+          <p role="status" className="mt-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Lapangan ditambahkan</p>
         )}
       </div>
       <button
         type="submit"
         disabled={pending}
-        className="manager-tap min-h-[44px] rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-black text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+        aria-label="Tambah lapangan"
+        title="Tambah lapangan"
+        className="manager-tap flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-white transition hover:bg-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-4 w-4" aria-hidden="true" />
       </button>
     </form>
   );
@@ -74,16 +102,16 @@ export function RenameCourtForm({
           defaultValue={name}
           required
           aria-label={`Nama lapangan (${name})`}
-          className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-zinc-900 hover:border-zinc-200 focus:border-zinc-500 focus:bg-white focus:outline-none dark:text-zinc-50 dark:hover:border-zinc-700 dark:focus:bg-zinc-800"
+          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-zinc-900 hover:border-zinc-200 focus:border-zinc-500 focus:bg-white focus:outline-none dark:text-zinc-50 dark:hover:border-zinc-700 dark:focus:bg-zinc-800"
         />
         <button
           type="submit"
           disabled={pending}
           title="Simpan nama"
           aria-label={`Simpan nama lapangan ${name}`}
-          className="manager-tap text-[11px] font-bold text-zinc-600 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 dark:text-zinc-300"
+          className="manager-tap manager-rename-save flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:text-zinc-300 dark:hover:bg-zinc-700"
         >
-          {pending ? "…" : <Save className="h-3.5 w-3.5" />}
+          {pending ? "…" : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
         </button>
       </div>
       {state.error && (
@@ -112,7 +140,15 @@ export function VenueHoursFields({
   openTime: string;
   closeTime: string;
 }) {
-  const [state, formAction, pending] = useActionState(applyVenueHours, initial);
+  const { saved, markSaved } = useAutoClear();
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionState, formData: FormData) => {
+      const next = await applyVenueHours(prev, formData);
+      if (next.ok) markSaved();
+      return next;
+    },
+    initial
+  );
 
   return (
     <form
@@ -122,7 +158,7 @@ export function VenueHoursFields({
       <p className="text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
         Jam operasional
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
           <label htmlFor="vh-open" className={label}>
             Buka
@@ -159,8 +195,8 @@ export function VenueHoursFields({
           {state.error}
         </p>
       )}
-      {state.ok && (
-        <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+      {saved && (
+        <p role="status" className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
           Jam operasional tersimpan
         </p>
       )}
@@ -176,12 +212,20 @@ export function VenueHoursFields({
 }
 
 export function PricingRuleForm({ nextMonth }: { nextMonth: string }) {
-  const [state, formAction, pending] = useActionState(createPricingRule, initial);
+  const { saved, markSaved } = useAutoClear();
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionState, formData: FormData) => {
+      const next = await createPricingRule(prev, formData);
+      if (next.ok) markSaved();
+      return next;
+    },
+    initial
+  );
 
   return (
       <form action={formAction} className="space-y-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="grid grid-cols-2 gap-2">
-        <div className="col-span-2 sm:col-span-1">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="sm:col-span-2">
           <label htmlFor="pvf" className={label}>
             Berlaku dari
           </label>
@@ -212,8 +256,8 @@ export function PricingRuleForm({ nextMonth }: { nextMonth: string }) {
         buka/tutup mengikuti <span className="font-semibold">Jam Operasional</span>{" "}
         di atas.
       </p>
-      {state.error && <p className="text-xs font-semibold text-red-500">{state.error}</p>}
-      {state.ok && <p className="text-xs font-semibold text-emerald-600">Aturan tersimpan</p>}
+      {state.error && <p role="alert" className="text-xs font-semibold text-red-500 dark:text-red-400">{state.error}</p>}
+      {saved && <p role="status" className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Aturan tersimpan</p>}
       <button
         type="submit"
         disabled={pending}
@@ -235,6 +279,8 @@ export function PricingRuleForm({ nextMonth }: { nextMonth: string }) {
 export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
   const [state, setState] = useState(initial);
   const [pending, startTransition] = useTransition();
+  const [showPassword, setShowPassword] = useState(false);
+  const { saved, markSaved } = useAutoClear();
   const [values, setValues] = useState({
     full_name: "",
     phone: "",
@@ -254,6 +300,7 @@ export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
       if (next.clearMfaCode) {
         setValues((current) => ({ ...current, code: "" }));
       }
+      if (next.ok) markSaved();
       setState(next);
     });
   }
@@ -263,7 +310,7 @@ export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
       action={formAction}
       className="space-y-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900"
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
           <label htmlFor="sfname" className={label}>
             Nama lengkap
@@ -293,7 +340,7 @@ export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
           <label htmlFor="sfemail" className={label}>
             Email login
@@ -313,16 +360,32 @@ export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
           <label htmlFor="sfpass" className={label}>
             Password (min. 8 byte UTF-8)
           </label>
-          <input
-            id="sfpass"
-            type="text"
-            name="password"
-            required
-            autoComplete="off"
-            value={values.password}
-            onChange={(event) => update("password", event.target.value)}
-            className={field}
-          />
+          <div className="relative">
+            <input
+              id="sfpass"
+              type={showPassword ? "text" : "password"}
+              name="password"
+              required
+              autoComplete="new-password"
+              value={values.password}
+              onChange={(event) => update("password", event.target.value)}
+              className={`${field} pr-12`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((shown) => !shown)}
+              aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+              aria-pressed={showPassword}
+              title={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+              className="manager-tap absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-zinc-500 transition hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none dark:text-zinc-400 dark:hover:text-zinc-100"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -367,7 +430,7 @@ export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
           {state.error}
         </p>
       )}
-      {state.ok && (
+      {saved && (
         <p role="status" className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
           Akun pegawai dibuat — bagikan email &amp; password ke staf.
         </p>

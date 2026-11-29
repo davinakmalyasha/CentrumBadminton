@@ -50,7 +50,7 @@ function EnrollmentPanel({
 
       <MfaEnrollmentFields enrollment={enrollment} />
 
-      <form action={formAction} method="post" className="space-y-3">
+      <form action={formAction} className="space-y-3">
         <input type="hidden" name="intent" value="verify" />
         <div>
           <label htmlFor="mfa-enrollment-code" className="mb-1 block text-xs font-bold text-zinc-700 dark:text-zinc-200">
@@ -187,7 +187,7 @@ export default function MfaSettings({
             </p>
           </div>
 
-          <form action={formAction} method="post" className="space-y-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
+          <form action={formAction} className="space-y-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
             <input type="hidden" name="intent" value="recovery-codes" />
             <div>
               <h3 className="text-xs font-extrabold text-zinc-900 dark:text-zinc-50">Buat kode pemulihan baru</h3>
@@ -242,7 +242,7 @@ export default function MfaSettings({
             onClose={() => setDisableDialogOpen(false)}
             className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-2xl backdrop:bg-zinc-950/60 backdrop:backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
           >
-            <form action={formAction} method="post" className="space-y-4">
+            <form action={formAction} className="space-y-4">
               <input type="hidden" name="intent" value="disable" />
               <div>
                 <h3 id="disable-mfa-title" className="text-base font-extrabold">Nonaktifkan MFA?</h3>
@@ -310,7 +310,7 @@ export default function MfaSettings({
             </p>
           )}
           {!state.enrollment && (
-            <form action={formAction} method="post">
+            <form action={formAction}>
               <input type="hidden" name="intent" value="enroll" />
               <button type="submit" disabled={pending} className={primary}>
                 {pending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />}

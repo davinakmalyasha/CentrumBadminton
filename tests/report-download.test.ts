@@ -22,6 +22,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/reports/download/[token]/route";
+import { GET as exportGET } from "@/app/api/reports/export/route";
 
 const VALID = "a".repeat(64);
 const GOOD_NAME = "laporan-2026-10-01_2026-10-31-semua-bcab2a8e.xlsx";
@@ -54,6 +55,7 @@ function get(token: string, requestInit?: RequestInit) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("token validation", () => {
@@ -176,5 +178,201 @@ describe("failure modes", () => {
       throw new Error("ECONNREFUSED");
     });
     expect((await get(VALID)).status).toBe(502);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* /api/reports/export                                                 */
+/* ------------------------------------------------------------------ */
+
+type ExportStub = {
+  role?: string;
+  payments?: Array<Record<string, unknown>>;
+  paymentsTruncated?: boolean;
+  paymentsStatus?: number;
+  bookings?: Array<Record<string, unknown>>;
+  facilities?: Array<Record<string, unknown>>;
+  sales?: Array<Record<string, unknown>>;
+  items?: Array<Record<string, unknown>>;
+  itemsStatus?: number;
+};
+
+let exportCalls: URL[] = [];
+
+/** Stub the proxy endpoints the export route reads, recording every URL. */
+function stubExportProxy(opts: ExportStub = {}) {
+  exportCalls = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    const raw =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const url = new URL(raw);
+    exportCalls.push(url);
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    if (url.pathname === "/v1/auth/me") {
+      return json({
+        user: {
+          id: "u-export",
+          email: "owner@example.com",
+          role: opts.role ?? "owner",
+        },
+      });
+    }
+    if (url.pathname.endsWith("/payments/")) {
+      if (opts.paymentsStatus) return json({ error: "internal detail" }, opts.paymentsStatus);
+      return json({
+        items: opts.payments ?? [],
+        truncated: opts.paymentsTruncated === true,
+      });
+    }
+    if (url.pathname.endsWith("/bookings/")) {
+      return json({ items: opts.bookings ?? [], truncated: false });
+    }
+    if (url.pathname.endsWith("/facilities/")) {
+      return json({ items: opts.facilities ?? [], truncated: false });
+    }
+    if (url.pathname.includes("/kantin/sales/") && url.pathname.endsWith("/items")) {
+      if (opts.itemsStatus) return json({ error: "items internal detail" }, opts.itemsStatus);
+      return json({ items: opts.items ?? [], truncated: false });
+    }
+    if (url.pathname.endsWith("/kantin/sales/")) {
+      return json({ items: opts.sales ?? [], truncated: false });
+    }
+    return json({ items: [] });
+  });
+}
+
+function exportRequest(query: string) {
+  return exportGET(new Request(`http://localhost:3000/api/reports/export?${query}`));
+}
+
+describe("export route: WIB daily range", () => {
+  it("asks payments for the requested WIB day and the next calendar day", async () => {
+    // The old calculation built next-day from a WIB-midnight Date and then
+    // formatted it with toISOString(). On a UTC server that still produced
+    // the SAME day, so payments received from === to and answered 400.
+    stubExportProxy();
+
+    const res = await exportRequest("date=2026-10-01&format=csv");
+
+    expect(res.status).toBe(200);
+    const payments = exportCalls.find((url) => url.pathname.endsWith("/payments/"));
+    expect(payments?.searchParams.get("from")).toBe("2026-10-01");
+    expect(payments?.searchParams.get("to")).toBe("2026-10-02");
+    expect(payments?.searchParams.get("from")).not.toBe(payments?.searchParams.get("to"));
+    expect(payments?.searchParams.get("limit")).toBe("1000");
+  });
+});
+
+describe("export route: joined booking columns", () => {
+  it("fills Tanggal Main and Lapangan from the shaped booking row", async () => {
+    stubExportProxy({
+      payments: [
+        {
+          id: "p-1",
+          booking_id: "b-1",
+          amount: 50000,
+          method: "cash",
+          paid_at: "2026-10-01T10:00:00+07:00",
+        },
+      ],
+      bookings: [
+        {
+          id: "b-1",
+          facility_id: "f-1",
+          facility_name: "Lapangan A",
+          date: "2026-10-01",
+          start_time: "10:00",
+          end_time: "11:00",
+          customer_name: "Budi",
+          customer_phone: "628123",
+          status: "confirmed",
+        },
+      ],
+      facilities: [{ id: "f-1", name: "Lapangan A" }],
+    });
+
+    const res = await exportRequest("date=2026-10-01");
+    const text = await res.text();
+    const row = text
+      .replace(/^\uFEFF/, "")
+      .split("\r\n")
+      .find((line) => line.includes("Budi"));
+    expect(row, "payment row must join to its booking").toBeDefined();
+    const cells = row!.split(";");
+    expect(cells[2]).toBe("2026-10-01"); // Tanggal Main
+    expect(cells[6]).toBe("Lapangan A"); // Lapangan
+  });
+});
+
+describe("export route: read failures", () => {
+  it("returns 502 JSON when the payments read fails instead of a headers-only CSV", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubExportProxy({ paymentsStatus: 500 });
+
+    const res = await exportRequest("date=2026-10-01");
+    const body = (await res.json()) as { error: string };
+
+    expect(res.status).toBe(502);
+    expect(body.error).toMatch(/Ekspor dibatalkan/);
+    // The proxy's internal message must not leak to the browser.
+    expect(body.error).not.toContain("internal detail");
+  });
+
+  it("aborts a kantin export when one sale's items read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubExportProxy({
+      sales: [
+        {
+          id: "sale-1",
+          total: 10000,
+          method: "cash",
+          created_at: "2026-10-01T10:00:00+07:00",
+          customer_name: null,
+        },
+      ],
+      itemsStatus: 500,
+    });
+
+    const res = await exportRequest("type=kantin&month=2026-10");
+    expect(res.status).toBe(502);
+    expect(res.headers.get("Content-Type")).toContain("application/json");
+  });
+});
+
+describe("export route: owner-only and truncation", () => {
+  it("returns 403 for a non-owner instead of an empty 200", async () => {
+    stubExportProxy({ role: "pegawai" });
+
+    const res = await exportRequest("month=2026-10");
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: string }).error).toMatch(/owner/i);
+  });
+
+  it("marks a truncated ledger with a visible warning row and header", async () => {
+    stubExportProxy({
+      payments: [
+        {
+          id: "p-1",
+          booking_id: "b-1",
+          amount: 50000,
+          method: "cash",
+          paid_at: "2026-10-01T10:00:00+07:00",
+        },
+      ],
+      paymentsTruncated: true,
+    });
+
+    const res = await exportRequest("date=2026-10-01");
+    const text = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Export-Partial")).toBe("true");
+    expect(text).toContain("PERINGATAN");
+    expect(text).toContain("partial data");
   });
 });

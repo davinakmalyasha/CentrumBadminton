@@ -61,6 +61,20 @@ async function getActivePricing(
   };
 }
 
+/**
+ * Normalise "H:MM" / "HH:MM" / "HH:MM:SS" to the "HH:MM" that both the
+ * pricing and facilities endpoints accept. Returns null for junk so a bad
+ * form value falls back to the stored venue hours instead of being written.
+ */
+function normalizeHHMM(value: unknown): string | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(value ?? "").trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
 /** Look up or create the customer directory entry for a phone number. */
 async function upsertCustomerByPhone(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -589,6 +603,8 @@ export async function recordPayment(
   revalidatePath("/app/pembayaran");
   revalidatePath("/app");
   revalidatePath("/app/jadwal");
+  revalidatePath("/app/laporan/riwayat");
+  revalidatePath("/app/laporan/keuangan");
   return { error: null, ok: true };
 }
 
@@ -606,6 +622,8 @@ export async function deletePayment(
 
   revalidatePath("/app/pembayaran");
   revalidatePath("/app");
+  revalidatePath("/app/laporan/riwayat");
+  revalidatePath("/app/laporan/keuangan");
   return { error: null, ok: true };
 }
 
@@ -1002,23 +1020,63 @@ export async function extendSeries(
   if (s.status !== "active")
     return { error: "Aktifkan member dulu sebelum menambah jadwal." };
 
-  // Find furthest generated instance to continue from.
+  // Find the furthest generated instance to continue from.
   //
-  // The column comes back as `date`, not `booking_date`: booking_date is the
-  // connector's name for it on the way IN and in filters, but a read returns
-  // the proxy's own column name. Asking for `booking_date` here and reading
-  // that key silently produced undefined, so every extension treated the
-  // series as empty, restarted from start_date, and collided with the weeks
-  // already there -- reporting "0 created, 8 skipped" instead of adding 8.
-  const { data: lastBooking } = await supabase
+  // The connector shapes a read row into `booking_date` (the proxy's own
+  // `date` column is renamed on the way out), so reading `.date` here made
+  // every extension look like an empty series, restart from start_date and
+  // collide with the weeks already there.
+  //
+  // `recurring_series_id` filters were also dropped by older connector
+  // versions. Keep the `.eq()` (it is forwarded now) and verify the id
+  // client-side as a fallback: without the filter this read returns other
+  // series' bookings, and taking one of those as "furthest" would skip or
+  // duplicate weeks.
+  const { data: bookingRows, error: bookingRowsError } = await supabase
     .from("bookings")
-    .select("date")
+    .select("booking_date,court_id,customer_id,customer_name,start_time,end_time,recurring_series_id")
     .eq("recurring_series_id", id)
     .neq("status", "cancelled")
-    .order("date", { ascending: false })
-    .limit(1);
+    .gte("booking_date", String(s.start_date))
+    .order("booking_date", { ascending: false })
+    .limit(1000);
+  if (bookingRowsError) {
+    return { error: `Gagal membaca jadwal member: ${bookingRowsError.message}` };
+  }
 
-  const furthest = (lastBooking?.[0]?.date as string | undefined) ?? null;
+  const seriesCourtId = String(s.court_id ?? "");
+  const seriesCustomerId = String(s.customer_id ?? "");
+  const seriesStart = minutesOf(String(s.start_time));
+  const seriesEnd = minutesOf(String(s.end_time));
+  const furthest =
+    ((bookingRows ?? []) as Array<{
+      booking_date?: string | null;
+      date?: string | null;
+      recurring_series_id?: string | null;
+      court_id?: string | null;
+      customer_id?: string | null;
+      customer_name?: string | null;
+      start_time?: string | null;
+      end_time?: string | null;
+    }>)
+      .filter((b) => {
+        if (b.recurring_series_id) return String(b.recurring_series_id) === id;
+        // The connector dropped recurring_series_id: fall back to the
+        // series' own signature rather than treating every row as ours.
+        if (seriesCustomerId && b.customer_id) {
+          return String(b.customer_id) === seriesCustomerId;
+        }
+        return (
+          String(b.court_id ?? "") === seriesCourtId &&
+          minutesOf(String(b.start_time ?? "")) === seriesStart &&
+          minutesOf(String(b.end_time ?? "")) === seriesEnd &&
+          String(b.customer_name ?? "") === String(s.customer_name ?? "")
+        );
+      })
+      .map((b) => String(b.booking_date ?? b.date ?? ""))
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort()
+      .at(-1) ?? null;
   const hasInstances = Boolean(furthest);
   const baseDate = furthest ?? (s.start_date as string);
   const weeks = 8;
@@ -1169,11 +1227,34 @@ export async function upsertCourt(
     if (Number.isInteger(sortOrder)) patch.sort_order = sortOrder;
   }
 
-  const { error } = id
-    ? await supabase.from("courts").update(patch).eq("id", id)
-    : await supabase
-        .from("courts")
-        .insert({ ...patch, sort_order: Number(sortRaw ?? 0) || 0 });
+  let error: { message: string } | null = null;
+  if (id) {
+    ({ error } = await supabase.from("courts").update(patch).eq("id", id));
+  } else {
+    // A new court used to fall back to the facilities table default
+    // (06:00–22:00), which disagreed with the pricing rule (often
+    // 07:00–23:00): the booking form offered a 06:00 or 22:30 slot and the
+    // backend then refused it. Copy the hours in force today so both sides
+    // start from the same window.
+    const { data: currentRules, error: pricingError } =
+      await supabase.rpc<PricingRule[]>("get_pricing_for", {
+        p_date: todayISO(),
+      });
+    if (pricingError) {
+      return {
+        error: `Gagal membaca jam operasional: ${pricingError.message}`,
+      };
+    }
+    const currentRule = currentRules?.[0];
+    const openTime = normalizeHHMM(currentRule?.open_time) ?? "07:00";
+    const closeTime = normalizeHHMM(currentRule?.close_time) ?? "23:00";
+    ({ error } = await supabase.from("courts").insert({
+      ...patch,
+      sort_order: Number(sortRaw ?? 0) || 0,
+      open_time: openTime,
+      close_time: closeTime,
+    }));
+  }
 
   if (error) return { error: `Gagal menyimpan lapangan: ${error.message}` };
 
@@ -1221,9 +1302,6 @@ export async function createPricingRule(
   const { supabase } = ctx;
 
   const validFrom = String(formData.get("valid_from") ?? "");
-  const openTime = String(formData.get("open_time") ?? "07:00");
-  const closeTime = String(formData.get("close_time") ?? "23:00");
-  const dayEnd = String(formData.get("day_end") ?? "17:00");
   const priceDay = Number(String(formData.get("price_day") ?? "").replace(/\D/g, ""));
   const priceEvening = Number(
     String(formData.get("price_evening") ?? "").replace(/\D/g, "")
@@ -1233,6 +1311,35 @@ export async function createPricingRule(
     return { error: "Tanggal berlaku tidak valid." };
   if (!Number.isFinite(priceDay) || !Number.isFinite(priceEvening) || priceDay <= 0)
     return { error: "Harga tidak valid." };
+
+  // The visible form only asks for a date and two prices and promises that
+  // the hours follow "Jam Operasional". Filling the insert with hard-coded
+  // 07:00/23:00/17:00 silently reset a venue that had changed its hours.
+  // Read the rule in force today and persist those exact hours; form fields
+  // still win if a future form supplies them explicitly.
+  const { data: currentRules, error: pricingError } = await supabase.rpc<
+    PricingRule[]
+  >("get_pricing_for", { p_date: todayISO() });
+  if (pricingError) {
+    return { error: `Gagal membaca jam operasional: ${pricingError.message}` };
+  }
+  const currentRule = currentRules?.[0];
+  const openTime =
+    normalizeHHMM(formData.get("open_time")) ??
+    normalizeHHMM(currentRule?.open_time) ??
+    "07:00";
+  const closeTime =
+    normalizeHHMM(formData.get("close_time")) ??
+    normalizeHHMM(currentRule?.close_time) ??
+    "23:00";
+  const dayEnd =
+    normalizeHHMM(formData.get("day_end")) ??
+    normalizeHHMM(currentRule?.day_end) ??
+    "17:00";
+
+  if (minutesOf(openTime) >= minutesOf(closeTime)) {
+    return { error: "Jam buka harus sebelum jam tutup." };
+  }
 
   const { error } = await supabase.from("pricing_rules").insert({
     valid_from: validFrom,
@@ -1247,6 +1354,7 @@ export async function createPricingRule(
   if (error) return { error: `Gagal simpan aturan harga: ${error.message}` };
 
   revalidatePath("/app/pengaturan");
+  revalidatePath("/app/jadwal");
   revalidatePath("/");
   return { error: null, ok: true };
 }

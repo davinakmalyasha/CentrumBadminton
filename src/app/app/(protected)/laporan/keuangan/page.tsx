@@ -1,8 +1,20 @@
 import Link from "next/link";
-import { requireStaffPage, getRole } from "@/lib/guard";
+import { requireOwnerPage } from "@/lib/guard";
 import ClosingReportCard from "@/components/app/ClosingReportCard";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
-import { formatIDR, type PricingRule } from "@/lib/availability";
+import {
+  computeOccupancy,
+  addDaysISO,
+  durationHours,
+  formatDateID,
+  formatHours,
+  formatIDR,
+  minutesOf,
+  occupancyPercent,
+  todayISO,
+  type PricingRule,
+} from "@/lib/availability";
+import { OCCUPIES_COURT } from "@/lib/booking-status";
 import {
   ChevronLeft,
   ChevronRight,
@@ -20,7 +32,6 @@ import {
   monthStart,
   formatMonthLabel,
 } from "@/lib/months";
-import { todayISO } from "@/lib/availability";
 
 export const metadata = { title: "Keuangan · Centrum Manager" };
 
@@ -33,13 +44,20 @@ export default async function LaporanPage({
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : currentMonthKey();
   const start = monthStart(month);
   const endEx = monthEndExclusive(month);
+  const nDays = daysInMonth(month);
+  const today = todayISO();
+  // A month-start lookup misses a rule that only took effect mid-month
+  // (the seeded rule starts today). Use today while the month is current;
+  // for past/future months use the last day, which is the latest rule that
+  // could have applied during the month.
+  const pricingDate =
+    today >= start && today < endEx ? today : addDaysISO(endEx, -1);
 
-  const supabase = await requireStaffPage();
-  const isOwner = (await getRole()) === "owner";
+  const supabase = await requireOwnerPage();
 
   const [pricingForMonth, paymentsRes, bookingsRes, expensesRes, courtsRes] =
     await Promise.all([
-      supabase.rpc<PricingRule[]>("get_pricing_for", { p_date: start }),
+      supabase.rpc<PricingRule[]>("get_pricing_for", { p_date: pricingDate }),
       supabase
         .from("payments")
         .select("amount,method,paid_at")
@@ -48,8 +66,10 @@ export default async function LaporanPage({
       supabase
         .from("bookings")
         .select("court_id,start_time,end_time,courts(name)")
-        .neq("status", "cancelled")
-        .neq("status", "no_show")
+        // The proxy defaults to status=confirmed when no status filter is
+        // sent, which silently dropped checked_in/completed bookings from
+        // this report. Ask for every status that actually holds a court.
+        .in("status", OCCUPIES_COURT)
         .gte("booking_date", start)
         .lt("booking_date", endEx),
       supabase
@@ -92,14 +112,6 @@ export default async function LaporanPage({
   // Real COGS + top products live on the Kantin detail page, which fetches
   // its own sales. This page covers court money only.
 
-  const openHours = pRule
-    ? Math.max(
-        Number(pRule.close_time.slice(0, 2)) -
-          Number(pRule.open_time.slice(0, 2)),
-        1
-      )
-    : 16;
-
   // Totals
   let cash = 0;
   let qris = 0;
@@ -124,30 +136,38 @@ export default async function LaporanPage({
     daily.set(d, (daily.get(d) ?? 0) + Number(p.amount));
   }
   const maxDay = Math.max(1, ...daily.values());
-  const nDays = daysInMonth(month);
   const days = Array.from({ length: nDays }, (_, i) => {
     const iso = `${month}-${String(i + 1).padStart(2, "0")}`;
     return { iso, day: i + 1, value: daily.get(iso) ?? 0 };
   });
 
-  // Per-court utilization
-  const courtCount = Math.max(courtList.length, 1);
-  const capacityHours = courtCount * openHours * nDays;
+  // Per-court utilization. Same shared formula as the dashboard: minutes,
+  // never a made-up 16-hour fallback. When the operating window or the
+  // court list is unknown, the percentage is null and the UI says "—".
+  const occupancy = computeOccupancy({
+    bookings,
+    courtCount: courtList.length,
+    openTime: pRule?.open_time,
+    closeTime: pRule?.close_time,
+    days: nDays,
+  });
+  const capacityPerCourt =
+    occupancy.capacityHours === null || courtList.length === 0
+      ? null
+      : occupancy.capacityHours / courtList.length;
   const bookedHoursByCourt = new Map<string, number>();
   const hourTally = new Map<number, number>();
-  let totalBooked = 0;
   for (const b of bookings) {
-    const s = Number(String(b.start_time).slice(0, 2));
-    const e = Number(String(b.end_time).slice(0, 2));
-    const hrs = Math.max(e - s, 0);
-    totalBooked += hrs;
+    const hrs = durationHours(b.start_time, b.end_time);
+    if (hrs <= 0) continue;
     bookedHoursByCourt.set(
       b.court_id,
       (bookedHoursByCourt.get(b.court_id) ?? 0) + hrs
     );
-    hourTally.set(s, (hourTally.get(s) ?? 0) + 1);
+    const startHour = Math.floor(minutesOf(b.start_time) / 60);
+    hourTally.set(startHour, (hourTally.get(startHour) ?? 0) + 1);
   }
-  const utilization = Math.round((totalBooked / Math.max(capacityHours, 1)) * 100);
+  const utilization = occupancy.percent;
   const peakHours = [...hourTally.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5);
@@ -180,14 +200,13 @@ export default async function LaporanPage({
           className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
         >
           Data {capped.join(", ")} untuk bulan ini melebihi batas tampilan, jadi angka di
-          bawah hanya menghitung {capped.length === 1 ? "bagian yang terambil" : "bagian yang terambil"}.
-          Bulatkan dengan kolom <code className="font-mono">from</code>/<code className="font-mono">to</code> yang lebih
-          sempit.
+          bawah hanya menghitung bagian yang terambil.
         </p>
       )}
       <div className="flex items-center justify-between gap-2">
         <Link
-          href={`/app/laporan?month=${addMonths(month, -1)}`}
+          href={`/app/laporan/keuangan?month=${addMonths(month, -1)}`}
+          aria-label="Bulan sebelumnya"
           className="manager-tap flex h-9 w-9 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -198,41 +217,34 @@ export default async function LaporanPage({
           </h1>
         </div>
         <Link
-          href={`/app/laporan?month=${addMonths(month, 1)}`}
+          href={`/app/laporan/keuangan?month=${addMonths(month, 1)}`}
+          aria-label="Bulan berikutnya"
           className="manager-tap flex h-9 w-9 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100"
         >
           <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
 
-      {/* Closing report generator. Moved here from /app/ai, where it sat
-          directly above the chat and made the assistant page read as
-          "chat + a bolted-on form". It is a report generator for closing
-          time, so it belongs beside the other owner reports.
-          Laporan is reachable by staff (the nav only shows it to owners, but
-          the page guard is requireStaffPage) and this card has no internal
-          role check — it relied on the check that used to live in ai/page.
-          Without it here a pegawai would get a Generate button whose server
-          action only ever answers "Hanya owner." */}
-      {isOwner && <ClosingReportCard />}
+      {/* Closing report generator. This page is owner-only. */}
+      <ClosingReportCard />
 
-      {/* Quick Excel — Harian / Bulanan / Tahunan for both owner & staff */}
+      {/* Quick Excel — Harian / Bulanan / Tahunan */}
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
         <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
           Export Excel — cepat
         </p>
         <div className="flex flex-wrap gap-2">
           <a
-            href={`/api/reports/export?date=${todayISO()}&format=xlsx`}
+            href={`/api/reports/export?date=${today}&format=xlsx`}
             className="manager-tap inline-flex min-h-[40px] items-center rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
-            Harian ({todayISO()})
+            Harian ({formatDateID(todayISO())})
           </a>
           <a
             href={`/api/reports/export?month=${month}&format=xlsx`}
             className="manager-tap inline-flex min-h-[40px] items-center rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
-            Bulanan ({month})
+            Bulanan ({formatMonthLabel(month)})
           </a>
           <a
             href={`/api/reports/export?year=${month.slice(0, 4)}&format=xlsx`}
@@ -294,15 +306,20 @@ export default async function LaporanPage({
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-zinc-900 dark:text-zinc-50">
             <TrendingUp className="h-4 w-4" /> Okupansi
           </h2>
-          <span className="text-xs font-black text-zinc-600 dark:text-zinc-300">{utilization}%</span>
+          <span className="text-xs font-black text-zinc-600 dark:text-zinc-300">
+            {utilization === null ? "—" : `${utilization}%`}
+          </span>
         </div>
+        {utilization === null && (
+          <p className="mb-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            Jam operasional atau lapangan aktif belum diatur, jadi okupansi tidak
+            bisa dihitung.
+          </p>
+        )}
         <ul className="space-y-2">
           {courtList.map((c) => {
             const hrs = bookedHoursByCourt.get(c.id) ?? 0;
-            const pct = Math.min(
-              100,
-              Math.round((hrs / Math.max(openHours * nDays, 1)) * 100)
-            );
+            const pct = occupancyPercent(hrs, capacityPerCourt);
             return (
               <li key={c.id}>
                 <div className="mb-0.5 flex justify-between text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
@@ -311,13 +328,13 @@ export default async function LaporanPage({
                     {c.name}
                   </span>
                   <span>
-                    {hrs} jam · {pct}%
+                    {formatHours(hrs)} jam · {pct === null ? "—" : `${pct}%`}
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
                   <div
                     className="h-full rounded-full bg-zinc-500 dark:bg-zinc-300"
-                    style={{ width: `${pct}%` }}
+                    style={{ width: `${pct ?? 0}%` }}
                   />
                 </div>
               </li>

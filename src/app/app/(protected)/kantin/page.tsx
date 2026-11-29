@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/proxy/client";
+import { getRole } from "@/lib/guard";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
 import KantinPos, { type PosBooking, type PosProduct } from "@/components/app/kantin/KantinPos";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
@@ -7,6 +8,7 @@ export const metadata = { title: "Kantin · Centrum Manager" };
 
 export default async function KantinPage() {
   const supabase = await createClient();
+  const isOwner = (await getRole()) === "owner";
 
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -35,6 +37,10 @@ export default async function KantinPage() {
     courts: { name: string } | null;
   }>;
   const readError = firstError(productsRes, bookingsRes);
+  const capped = [
+    productsRes.truncated ? "produk" : null,
+    bookingsRes.truncated ? "booking hari ini" : null,
+  ].filter((x): x is string => x !== null);
 
   const bookingOptions: PosBooking[] = bookings.map((b) => ({
     id: b.id,
@@ -44,27 +50,47 @@ export default async function KantinPage() {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-          Ketuk produk untuk masuk keranjang — total dihitung otomatis dari harga tersimpan.
+        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+          Kantin
+        </h1>
+        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          Ketuk produk untuk masuk keranjang — total dihitung otomatis dari
+          harga tersimpan.
         </p>
       </div>
 
-      <KantinSubnav active="/app/kantin" />
+      <KantinSubnav active="/app/kantin" isOwner={isOwner} />
+
+      {capped.length > 0 && !readError && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Data dibatasi oleh server ({capped.join(" & ")}). Sebagian item tidak
+          tampil — jangan tutup kas sebelum memastikan totalnya lengkap.
+        </p>
+      )}
 
       {readError ? (
         <DataUnavailable detail={readError} />
       ) : products.length === 0 ? (
-        /* The POS empty state used to say "owner bisa menambah produk di menu
-           Kantin Produk" — a menu that did not exist anywhere. KANTIN_NAV was
-           defined in AppNav but never imported, so /app/kantin/produk and
-           /app/kantin/riwayat had no inbound link at all and /stok was
-           reachable only by accident, via the dashboard's low-stock banner.
-           Those pages are now in the sidebar (KantinSubnav) and linked here. */
-        <EmptyState
-          title="Katalog masih kosong"
-          body="Tambah produk beserta harga dan modalnya dulu, lalu kasir bisa dipakai. Stok dan riwayat penjualan ada di tab di atas."
-          action={{ href: "/app/kantin/produk", label: "Tambah produk" }}
-        />
+        <div className="space-y-2">
+          <EmptyState
+            title="Katalog masih kosong"
+            body={
+              isOwner
+                ? "Tambah produk beserta harga dan modalnya dulu, lalu kasir bisa dipakai. Stok dan riwayat penjualan ada di tab di atas."
+                : "Belum ada produk yang bisa dijual. Minta owner menambahkan produk terlebih dahulu."
+            }
+            action={
+              isOwner
+                ? { href: "/app/kantin/produk", label: "Tambah produk" }
+                : undefined
+            }
+          />
+          {!isOwner && (
+            <p className="text-center text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Khusus owner: tambah produk lewat tab Produk.
+            </p>
+          )}
+        </div>
       ) : (
         <KantinPos products={products} bookings={bookingOptions} />
       )}
