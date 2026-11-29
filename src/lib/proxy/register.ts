@@ -6,11 +6,13 @@ export async function proxyRegister(args: {
   password: string;
   full_name: string;
   phone?: string;
+  code?: string;
 }): Promise<{ data: { id: string } | null; error: { message?: string; status?: number } | null }> {
   try {
     const data = await proxyFetch<{ user: { id: string } }>("/v1/auth/register", {
       method: "POST",
       body: args,
+      sessionOnly: true,
     });
     return { data: { id: data.user.id }, error: null };
   } catch (e) {

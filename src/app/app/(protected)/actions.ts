@@ -93,7 +93,12 @@ async function upsertCustomerByPhone(
   return null;
 }
 
-export type ActionState = { error: string | null; ok?: boolean };
+export type ActionState = {
+  error: string | null;
+  ok?: boolean;
+  mfaRequired?: boolean;
+  clearMfaCode?: boolean;
+};
 
 const DB_OVERLAP_CODE = "23P01";
 
@@ -1274,16 +1279,24 @@ export async function toggleProfileActive(
   return { error: null, ok: true };
 }
 
-const PASSWORD_MAX_LENGTH = 72; // bcrypt input limit
+const PASSWORD_MAX_BYTES = 72; // bcrypt counts UTF-8 bytes, not JavaScript characters
 
 export async function createStaff(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireOwner();
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return { error: "Sesi owner tidak ditemukan atau sudah kedaluwarsa. Masuk kembali lalu buat akun." };
+    }
+    const { data: owner } = await supabase.rpc("is_owner");
+    if (owner !== true) return { error: "Hanya owner." };
   } catch {
-    return { error: "Hanya owner." };
+    return { error: "Sesi owner tidak dapat divalidasi. Coba lagi atau masuk kembali." };
   }
 
   const fullName = String(formData.get("full_name") ?? "").trim();
@@ -1293,16 +1306,23 @@ export async function createStaff(
     .toLowerCase()
     .slice(0, 254);
   const password = String(formData.get("password") ?? "");
+  const passwordBytes = new TextEncoder().encode(password).byteLength;
+  const code = String(formData.get("code") ?? "").trim().toLowerCase();
+  const stepUpCode = /^(?:[0-9]{6}|[0-9a-fA-F]{16}|[0-9a-fA-F]{4}(?:-[0-9a-fA-F]{4}){3})$/;
 
   if (!fullName) return { error: "Nama wajib diisi." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return { error: "Email tidak valid." };
-  if (password.length < 8) return { error: "Password minimal 8 karakter." };
-  if (password.length > PASSWORD_MAX_LENGTH)
-    return { error: `Password maksimal ${PASSWORD_MAX_LENGTH} karakter.` };
+  if (passwordBytes < 8) return { error: "Password minimal 8 byte UTF-8." };
+  if (passwordBytes > PASSWORD_MAX_BYTES)
+    return { error: `Password maksimal ${PASSWORD_MAX_BYTES} byte UTF-8.` };
+  if (code && !stepUpCode.test(code)) {
+    return { error: "Masukkan kode MFA 6 digit atau kode pemulihan yang valid.", mfaRequired: true };
+  }
 
   // Create the staff account via the proxy (owner session is attached
-  // automatically by the connector). Was Supabase admin.createUser.
+  // automatically by the connector). MFA-enabled owners must also send a
+  // current TOTP/recovery code; owners without MFA omit it. Was Supabase admin.createUser.
   //
   // phone used to be collected here, forwarded, and dropped by the backend:
   // the register handler bound it and then INSERTed without it. Migration
@@ -1317,12 +1337,36 @@ export async function createStaff(
     password,
     full_name: fullName,
     phone: phone || undefined,
-  } as { email: string; password: string; full_name: string; phone?: string });
+    ...(code ? { code } : {}),
+  });
 
   if (error || !data) {
     const msg = (error?.message ?? "").toLowerCase();
+    if (error?.status === 401) {
+      if (msg.includes("owner session") || msg.includes("invalid or expired session")) {
+        return { error: "Sesi owner tidak ditemukan atau sudah kedaluwarsa. Masuk kembali lalu buat akun." };
+      }
+      if (msg.includes("recent authentication")) {
+        return {
+          error: "Sesi login sudah lebih dari 15 menit. Keluar dan masuk kembali, lalu ulangi pembuatan akun.",
+        };
+      }
+      if (msg.includes("mfa step-up")) {
+        return {
+          error: "MFA owner wajib diverifikasi. Masukkan kode autentikator atau kode pemulihan.",
+          mfaRequired: true,
+        };
+      }
+      if (msg.includes("invalid mfa code")) {
+        return {
+          error: "Kode MFA tidak valid atau sudah digunakan. Masukkan kode terbaru.",
+          mfaRequired: true,
+        };
+      }
+      return { error: "Permintaan membuat akun ditolak. Masuk kembali jika masalah berlanjut." };
+    }
     if (msg.includes("already") || msg.includes("registered") || error?.status === 409)
-      return { error: "Email sudah terdaftar." };
+      return { error: "Email sudah terdaftar.", clearMfaCode: true };
     return { error: `Gagal membuat akun: ${error?.message ?? "unknown"}` };
   }
 

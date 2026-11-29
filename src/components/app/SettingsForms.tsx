@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
+import { useActionState, useTransition } from "react";
 import { Plus, Save, Users, Wallet } from "lucide-react";
 import {
   applyVenueHours,
@@ -11,6 +12,7 @@ import {
 } from "@/app/app/(protected)/actions";
 
 const initial: ActionState = { error: null };
+const STEP_UP_PATTERN = "(?:[0-9]{6}|[0-9a-fA-F]{16}|[0-9a-fA-F]{4}(?:-[0-9a-fA-F]{4}){3})";
 
 const field =
   "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";
@@ -230,8 +232,31 @@ export function PricingRuleForm({ nextMonth }: { nextMonth: string }) {
   );
 }
 
-export function NewStaffForm() {
-  const [state, formAction, pending] = useActionState(createStaff, initial);
+export function NewStaffForm({ mfaEnabled }: { mfaEnabled: boolean }) {
+  const [state, setState] = useState(initial);
+  const [pending, startTransition] = useTransition();
+  const [values, setValues] = useState({
+    full_name: "",
+    phone: "",
+    email: "",
+    password: "",
+    code: "",
+  });
+  const showMfaCode = mfaEnabled || state.mfaRequired === true;
+
+  function update(name: keyof typeof values, value: string) {
+    setValues((current) => ({ ...current, [name]: value }));
+  }
+
+  function formAction(formData: FormData) {
+    startTransition(async () => {
+      const next = await createStaff(state, formData);
+      if (next.clearMfaCode) {
+        setValues((current) => ({ ...current, code: "" }));
+      }
+      setState(next);
+    });
+  }
 
   return (
     <form
@@ -243,13 +268,29 @@ export function NewStaffForm() {
           <label htmlFor="sfname" className={label}>
             Nama lengkap
           </label>
-          <input id="sfname" name="full_name" required placeholder="cth. Rizky" className={field} />
+          <input
+            id="sfname"
+            name="full_name"
+            required
+            placeholder="cth. Rizky"
+            value={values.full_name}
+            onChange={(event) => update("full_name", event.target.value)}
+            className={field}
+          />
         </div>
         <div>
           <label htmlFor="sfphone" className={label}>
             No. WhatsApp
           </label>
-          <input id="sfphone" name="phone" inputMode="numeric" placeholder="0812…" className={field} />
+          <input
+            id="sfphone"
+            name="phone"
+            inputMode="numeric"
+            placeholder="0812…"
+            value={values.phone}
+            onChange={(event) => update("phone", event.target.value)}
+            className={field}
+          />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -257,20 +298,77 @@ export function NewStaffForm() {
           <label htmlFor="sfemail" className={label}>
             Email login
           </label>
-          <input id="sfemail" type="email" name="email" required placeholder="pegawai@centrum.id" className={field} />
+          <input
+            id="sfemail"
+            type="email"
+            name="email"
+            required
+            placeholder="pegawai@centrum.id"
+            value={values.email}
+            onChange={(event) => update("email", event.target.value)}
+            className={field}
+          />
         </div>
         <div>
           <label htmlFor="sfpass" className={label}>
-            Password (min. 8)
+            Password (min. 8 byte UTF-8)
           </label>
-          <input id="sfpass" type="text" name="password" required minLength={8} autoComplete="off" className={field} />
+          <input
+            id="sfpass"
+            type="text"
+            name="password"
+            required
+            autoComplete="off"
+            value={values.password}
+            onChange={(event) => update("password", event.target.value)}
+            className={field}
+          />
         </div>
       </div>
+
+      {showMfaCode && (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 dark:border-orange-900 dark:bg-orange-950/30">
+          <label htmlFor="sf-mfa-code" className="mb-1 block text-xs font-bold text-orange-900 dark:text-orange-200">
+            Kode MFA owner
+          </label>
+          <p className="mb-2 text-[11px] leading-relaxed text-orange-800 dark:text-orange-300/90">
+            Masukkan kode autentikator saat ini atau kode pemulihan. Data akun di atas tetap
+            tersimpan bila kode perlu diperbaiki.
+          </p>
+          <input
+            id="sf-mfa-code"
+            name="code"
+            type="text"
+            inputMode="text"
+            autoComplete="one-time-code"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            minLength={6}
+            maxLength={19}
+            pattern={STEP_UP_PATTERN}
+            placeholder="123456"
+            value={values.code}
+            onChange={(event) => update("code", event.target.value.toLowerCase())}
+            aria-invalid={Boolean(state.error && state.mfaRequired)}
+            aria-describedby={state.error && state.mfaRequired ? "sf-mfa-error" : undefined}
+            className={`${field} font-mono tracking-wide`}
+          />
+        </div>
+      )}
+
       {state.error && (
-        <p className="text-xs font-semibold text-red-500">{state.error}</p>
+        <p
+          id={state.mfaRequired ? "sf-mfa-error" : undefined}
+          role="alert"
+          className="text-xs font-semibold text-red-500 dark:text-red-400"
+        >
+          {state.error}
+        </p>
       )}
       {state.ok && (
-        <p className="text-xs font-semibold text-emerald-600">
+        <p role="status" className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
           Akun pegawai dibuat — bagikan email &amp; password ke staf.
         </p>
       )}
@@ -284,7 +382,7 @@ export function NewStaffForm() {
         ) : (
           <>
             <Users className="h-3.5 w-3.5" />
-            Buat Akun Pegawai
+            {showMfaCode ? "Verifikasi & Buat Akun" : "Buat Akun Pegawai"}
           </>
         )}
       </button>

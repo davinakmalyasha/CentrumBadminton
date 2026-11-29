@@ -141,7 +141,7 @@ Setelah owner ada, akun pegawai dibuat dari **Pengaturan → Staf → Buat Akun 
 ## Autentikasi & Sesi
 
 - Login email+password ke `POST /v1/auth/login` milik AgentsProxy.
-- Token disimpan di cookie `__Host-proxy_session` di production: `httpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, prioritas tinggi, berlaku 30 hari. Nama lama `proxy_session` masih dibaca sebagai fallback agar deploy tidak memaksa semua staf login ulang; login baru selalu menulis cookie `__Host-`.
+- Token disimpan di cookie `__Host-proxy_session` di production: `httpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, prioritas tinggi, berlaku 7 hari. Nama lama `proxy_session` masih dibaca sebagai fallback agar deploy tidak memaksa semua staf login ulang; login baru selalu menulis cookie `__Host-`.
 - `src/proxy.ts` melakukan redirect optimistis; validasi sesi sebenarnya ada di `(protected)/layout.tsx` lewat `GET /v1/auth/me`.
 - Backend down **tidak** dianggap logout. Halaman menampilkan error yang jujur, bukan mengarahkan ke login.
 - Logout memanggil `POST /v1/auth/logout` (revoke server-side) lalu menghapus cookie.

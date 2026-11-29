@@ -20,6 +20,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, setSession, proxyAuth } from "@/lib/proxy/client";
+import { proxyRegister } from "@/lib/proxy/register";
 import {
   ALL_BOOKING_STATUSES,
   MUTABLE_BOOKING_STATUSES,
@@ -28,7 +29,7 @@ import {
 } from "@/lib/booking-status";
 import { cookieJar, resetCookieJar } from "./setup";
 
-type Captured = { url: string; method: string; body?: string };
+type Captured = { url: string; method: string; body?: string; headers: Record<string, string> };
 
 let captured: Captured[] = [];
 
@@ -40,6 +41,7 @@ function stubFetch(body: unknown, status = 200) {
       url: String(url),
       method: init?.method ?? "GET",
       body: typeof init?.body === "string" ? init.body : undefined,
+      headers: Object.fromEntries(new Headers(init?.headers).entries()),
     });
     return new Response(JSON.stringify(body), {
       status,
@@ -339,10 +341,296 @@ describe("session cookie", () => {
 
     expect(stored?.value).toBe("tok-abc");
     // Not httpOnly meant any script in the origin could read a
-    // 30-day, owner-level bearer token out of document.cookie.
+    // 7-day, role-scoped bearer token out of document.cookie.
     expect(stored?.opts?.httpOnly).toBe(true);
     expect(stored?.opts?.sameSite).toBe("lax");
     expect(stored?.opts?.path).toBe("/");
+    expect(stored?.opts?.maxAge).toBe(60 * 60 * 24 * 7);
+  });
+});
+
+describe("password + MFA login", () => {
+  it("exchanges email/password for a session and sends the tenant id", async () => {
+    stubFetch({ token: "session-token-123", user: { id: "u1", email: "owner@example.com", role: "owner" } });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.signInWithPassword({
+      email: "owner@example.com",
+      password: "secret",
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({ token: "session-token-123" });
+    expect(cookieJar().get("proxy_session")?.value).toBe("session-token-123");
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/login");
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({
+      tenant_id: "centrum",
+      email: "owner@example.com",
+      password: "secret",
+    });
+    expect(captured[0].headers["x-session-token"]).toBeUndefined();
+  });
+
+  it("returns a challenge without creating a session when MFA is required", async () => {
+    stubFetch({ mfaRequired: true, mfaToken: "challenge-123", expires_in: 300 });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.signInWithPassword({
+      email: "owner@example.com",
+      password: "secret",
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.data).toEqual({ mfaRequired: true, mfaToken: "challenge-123", expires_in: 300 });
+    expect(cookieJar().has("proxy_session")).toBe(false);
+  });
+
+  it("returns a bootstrap enrollment capability without creating a session", async () => {
+    stubFetch({ mfaEnrollmentRequired: true, enrollmentToken: "start-token-123", expires_in: 300 });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.signInWithPassword({
+      email: "owner@example.com",
+      password: "secret",
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.data).toEqual({
+      mfaEnrollmentRequired: true,
+      enrollmentToken: "start-token-123",
+      expires_in: 300,
+    });
+    expect(cookieJar().has("proxy_session")).toBe(false);
+  });
+
+  it("accepts an optional bootstrap expiry", async () => {
+    stubFetch({ mfaEnrollmentRequired: true, enrollmentToken: "start-token-123" });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.signInWithPassword({
+      email: "owner@example.com",
+      password: "secret",
+    });
+
+    expect(result.data).toEqual({
+      mfaEnrollmentRequired: true,
+      enrollmentToken: "start-token-123",
+    });
+  });
+
+  it("exchanges a one-time MFA challenge for a session without tenant or auth headers", async () => {
+    stubFetch({ token: "session-token-123", user: { id: "u1", email: "owner@example.com" } });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.verifyLoginMfa("challenge-123", "012345");
+
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({ token: "session-token-123" });
+    expect(cookieJar().get("proxy_session")?.value).toBe("session-token-123");
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/login/mfa");
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({
+      mfaToken: "challenge-123",
+      code: "012345",
+    });
+    expect(captured[0].headers["x-session-token"]).toBeUndefined();
+    expect(captured[0].headers["x-client-token"]).toBeUndefined();
+  });
+
+  it("preserves the 401 for a consumed or invalid challenge", async () => {
+    stubFetch({ error: "invalid code" }, 401);
+    const supabase = await createClient();
+
+    const result = await supabase.auth.verifyLoginMfa("already-consumed", "000000");
+
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ status: 401 });
+    expect(cookieJar().has("proxy_session")).toBe(false);
+  });
+});
+
+describe("MFA bootstrap endpoints", () => {
+  it("starts enrollment with only X-MFA-Enrollment-Token and returns a verification token", async () => {
+    await setSession("unrelated-staff-session");
+    cookieJar().set("proxy_client_token", { value: "client-token" });
+    stubFetch({
+      secret: "ABCDEF",
+      otpauth_uri: "otpauth://totp/AgentsProxy:owner@example.com?secret=ABCDEF",
+      recovery_codes: ["aaaa-aaaa-aaaa-aaaa"],
+      enrollmentToken: "verify-token-123",
+    });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.enrollMfaWithToken("start-token-123");
+
+    expect(result.error).toBeNull();
+    expect(result.data?.enrollmentToken).toBe("verify-token-123");
+    expect(captured[0].method).toBe("POST");
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/enroll");
+    expect(captured[0].body).toBeUndefined();
+    expect(captured[0].headers["x-mfa-enrollment-token"]).toBe("start-token-123");
+    expect(captured[0].headers["x-session-token"]).toBeUndefined();
+    expect(captured[0].headers["x-client-token"]).toBeUndefined();
+  });
+
+  it("verifies bootstrap enrollment with the verification capability and no session", async () => {
+    stubFetch({ enabled: true });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.verifyMfaEnrollmentWithToken("verify-token-123", "012345");
+
+    expect(result).toEqual({ data: { enabled: true }, error: null });
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/verify");
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({ code: "012345" });
+    expect(captured[0].headers["x-mfa-enrollment-token"]).toBe("verify-token-123");
+    expect(captured[0].headers["x-session-token"]).toBeUndefined();
+  });
+
+  it("preserves a 401 for an expired or consumed bootstrap capability", async () => {
+    stubFetch({ error: "invalid or expired MFA enrollment capability" }, 401);
+    const supabase = await createClient();
+
+    const result = await supabase.auth.verifyMfaEnrollmentWithToken("consumed-token", "012345");
+
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ status: 401 });
+  });
+});
+
+describe("staff MFA endpoints", () => {
+  it("reads status with X-Session-Token and never falls back to a client token", async () => {
+    await setSession("staff-session-token");
+    cookieJar().set("proxy_client_token", { value: "client-token" });
+    stubFetch({ enabled: true, recovery_codes_remaining: 5 });
+    const supabase = await createClient();
+
+    await expect(supabase.auth.getMfaStatus()).resolves.toEqual({
+      enabled: true,
+      recovery_codes_remaining: 5,
+    });
+
+    expect(captured[0].method).toBe("GET");
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/status");
+    expect(captured[0].headers["x-session-token"]).toBe("staff-session-token");
+    expect(captured[0].headers["x-client-token"]).toBeUndefined();
+  });
+
+  it("starts enrollment with an empty JSON object", async () => {
+    await setSession("staff-session-token");
+    stubFetch({
+      secret: "ABCDEF",
+      otpauth_uri: "otpauth://totp/AgentsProxy:owner@example.com?secret=ABCDEF",
+      recovery_codes: ["aaaa-aaaa-aaaa-aaaa"],
+    });
+    const supabase = await createClient();
+
+    const result = await supabase.auth.enrollMfa();
+
+    expect(result.secret).toBe("ABCDEF");
+    expect(captured[0].method).toBe("POST");
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/enroll");
+    expect(captured[0].body).toBe("{}");
+    expect(captured[0].headers["x-session-token"]).toBe("staff-session-token");
+    expect(captured[0].headers["x-mfa-enrollment-token"]).toBeUndefined();
+    expect(result.enrollmentToken).toBeUndefined();
+  });
+
+  it("verifies enrollment with a six-digit code", async () => {
+    await setSession("staff-session-token");
+    stubFetch({ enabled: true });
+    const supabase = await createClient();
+
+    await expect(supabase.auth.verifyMfaEnrollment("012345")).resolves.toEqual({ enabled: true });
+
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/verify");
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({ code: "012345" });
+    expect(captured[0].headers["x-session-token"]).toBe("staff-session-token");
+    expect(captured[0].headers["x-mfa-enrollment-token"]).toBeUndefined();
+  });
+
+  it("regenerates recovery codes with the current step-up code", async () => {
+    await setSession("staff-session-token");
+    stubFetch({ recovery_codes: ["bbbb-bbbb-bbbb-bbbb"] });
+    const supabase = await createClient();
+
+    await expect(
+      supabase.auth.regenerateMfaRecoveryCodes("aaaa-aaaa-aaaa-aaaa")
+    ).resolves.toEqual(["bbbb-bbbb-bbbb-bbbb"]);
+
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/recovery-codes");
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({ code: "aaaa-aaaa-aaaa-aaaa" });
+  });
+
+  it("disables MFA with the current step-up code", async () => {
+    await setSession("staff-session-token");
+    stubFetch({ enabled: false });
+    const supabase = await createClient();
+
+    await expect(supabase.auth.disableMfa("654321")).resolves.toEqual({ enabled: false });
+
+    expect(new URL(captured[0].url).pathname).toBe("/v1/auth/mfa/disable");
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({ code: "654321" });
+  });
+
+  it("refuses to call an MFA endpoint without a staff session", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const supabase = await createClient();
+
+    await expect(supabase.auth.getMfaStatus()).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("staff registration step-up", () => {
+  it("omits code for an owner without MFA", async () => {
+    await setSession("owner-session-token");
+    stubFetch({ user: { id: "new-staff" } }, 201);
+
+    const result = await proxyRegister({
+      email: "staff@example.com",
+      password: "secret123",
+      full_name: "New Staff",
+    });
+
+    expect(result.error).toBeNull();
+    expect(JSON.parse(captured[0].body ?? "{}")).toEqual({
+      email: "staff@example.com",
+      password: "secret123",
+      full_name: "New Staff",
+    });
+    expect(captured[0].headers["x-session-token"]).toBe("owner-session-token");
+  });
+
+  it("sends the current TOTP or recovery code when provided", async () => {
+    await setSession("owner-session-token");
+    stubFetch({ user: { id: "new-staff" } }, 201);
+
+    await proxyRegister({
+      email: "staff@example.com",
+      password: "secret123",
+      full_name: "New Staff",
+      code: "aaaa-aaaa-aaaa-aaaa",
+    });
+
+    expect(JSON.parse(captured[0].body ?? "{}")).toMatchObject({
+      code: "aaaa-aaaa-aaaa-aaaa",
+    });
+    expect(captured[0].headers["x-session-token"]).toBe("owner-session-token");
+  });
+
+  it("never uses a client token for staff registration", async () => {
+    cookieJar().set("proxy_client_token", { value: "client-token" });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await proxyRegister({
+      email: "staff@example.com",
+      password: "secret123",
+      full_name: "New Staff",
+    });
+
+    expect(result.error?.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

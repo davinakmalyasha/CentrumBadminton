@@ -29,6 +29,37 @@ import {
 } from "@/lib/env";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
+export type AuthUser = {
+  id: string;
+  email: string;
+  role?: string;
+  full_name?: string | null;
+  is_active?: boolean;
+  [key: string]: unknown;
+};
+
+export type StaffSession = { token: string; user: AuthUser };
+export type MfaChallenge = { mfaRequired: true; mfaToken: string; expires_in: number };
+export type MfaEnrollmentChallenge = {
+  mfaEnrollmentRequired: true;
+  enrollmentToken: string;
+  expires_in?: number;
+};
+export type PasswordLoginResponse = StaffSession | MfaChallenge | MfaEnrollmentChallenge;
+export type MfaStatus = { enabled: boolean; recovery_codes_remaining: number };
+export type MfaEnrollment = {
+  secret: string;
+  otpauth_uri: string;
+  recovery_codes: string[];
+  /** Present only for password-login bootstrap enrollment. */
+  enrollmentToken?: string;
+  message?: string;
+};
+export type MfaBootstrapEnrollment = MfaEnrollment & { enrollmentToken: string };
+
+type AuthResult<T> = { data: T; error: null } | { data: null; error: ProxyError };
 
 export class ProxyError extends Error {
   status: number;
@@ -85,8 +116,8 @@ async function getTokens(): Promise<{ session?: string; client?: string }> {
 export async function setSession(token: string) {
   const store = await cookies();
   // httpOnly: the token is a bearer credential the proxy accepts
-  // directly as X-Session-Token, scoped to the whole tenant at owner
-  // level, for 30 days. It must not be reachable from document.cookie.
+  // directly as X-Session-Token, scoped to the whole tenant at the
+  // user's role, for 7 days. It must not be reachable from document.cookie.
   //
   // This used to be deliberately not-httpOnly so the browser connector
   // (landing availability) could read the same cookie to send
@@ -103,7 +134,7 @@ export async function setSession(token: string) {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_MAX_AGE_SECONDS,
     path: "/",
     priority: "high",
   });
@@ -135,10 +166,15 @@ export async function proxyFetch<T>(
     query?: Record<string, string | string[] | undefined>;
     /** Per-call timeout. LLM-backed endpoints need more than the default. */
     timeoutMs?: number;
+    /** MFA endpoints require a staff session and must never use the client-token fallback. */
+    sessionOnly?: boolean;
   }
 ): Promise<T> {
   assertProxyConfigured();
   const { session, client } = await getTokens();
+  if (init?.sessionOnly && !session) {
+    throw new ProxyError("Sesi tidak ditemukan. Masuk kembali.", 401);
+  }
   let url = PROXY_URL + path;
   if (init?.query) {
     const qs = new URLSearchParams();
@@ -157,7 +193,7 @@ export async function proxyFetch<T>(
   }
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (session) headers["X-Session-Token"] = session;
-  else if (client) headers["X-Client-Token"] = client;
+  else if (client && !init?.sessionOnly) headers["X-Client-Token"] = client;
 
   let res: Response;
   try {
@@ -192,40 +228,286 @@ export async function proxyFetch<T>(
 /* Auth                                                                */
 /* ------------------------------------------------------------------ */
 
-export const proxyAuth = {
-  async signInWithPassword(creds: { email: string; password: string }): Promise<{
-    error: ProxyError | null;
-  }> {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function invalidAuthResponse(message = "Respons autentikasi dari server tidak valid."): ProxyError {
+  return new ProxyError(message, 502);
+}
+
+function parseStaffSession(value: unknown): StaffSession {
+  const row = asRecord(value);
+  const user = asRecord(row?.user);
+  if (
+    typeof row?.token !== "string" ||
+    row.token.length < 10 ||
+    typeof user?.id !== "string" ||
+    typeof user.email !== "string"
+  ) {
+    throw invalidAuthResponse();
+  }
+  return { token: row.token, user: user as AuthUser };
+}
+
+function parsePasswordLoginResponse(value: unknown): PasswordLoginResponse {
+  const row = asRecord(value);
+  if (row?.mfaEnrollmentRequired === true) {
+    if (typeof row.enrollmentToken !== "string" || row.enrollmentToken.length === 0) {
+      throw invalidAuthResponse("Respons pendaftaran MFA dari server tidak valid.");
+    }
+    if (
+      row.expires_in !== undefined &&
+      (typeof row.expires_in !== "number" ||
+        !Number.isFinite(row.expires_in) ||
+        row.expires_in <= 0)
+    ) {
+      throw invalidAuthResponse("Respons pendaftaran MFA dari server tidak valid.");
+    }
+    return {
+      mfaEnrollmentRequired: true,
+      enrollmentToken: row.enrollmentToken,
+      ...(typeof row.expires_in === "number" ? { expires_in: row.expires_in } : {}),
+    };
+  }
+  if (row?.mfaRequired === true) {
+    if (
+      typeof row.mfaToken !== "string" ||
+      row.mfaToken.length === 0 ||
+      typeof row.expires_in !== "number" ||
+      !Number.isFinite(row.expires_in) ||
+      row.expires_in <= 0
+    ) {
+      throw invalidAuthResponse("Respons tantangan MFA dari server tidak valid.");
+    }
+    return {
+      mfaRequired: true,
+      mfaToken: row.mfaToken,
+      expires_in: row.expires_in,
+    };
+  }
+  return parseStaffSession(value);
+}
+
+/** Unauthenticated auth POST: never attach a session or client token. */
+async function postAuth(
+  path: string,
+  body: unknown,
+  extraHeaders: Record<string, string> = {}
+): Promise<unknown> {
+  assertProxyConfigured();
+  let res: Response;
+  try {
+    res = await fetch(`${PROXY_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...extraHeaders },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError")) {
+      throw new ProxyError("Server tidak merespons (timeout).", 504);
+    }
+    throw new ProxyError("Tidak dapat menghubungi server.", 0);
+  }
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
     try {
-      assertProxyConfigured();
-      const res = await fetch(`${PROXY_URL}/v1/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant_id: TENANT_ID, email: creds.email, password: creds.password }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        throw new ProxyError("Email atau kata sandi salah.", res.status);
-      }
-      const data = (await res.json()) as { token?: unknown };
-      if (typeof data.token !== "string" || data.token.length < 10) {
-        throw new ProxyError("Respons login dari server tidak valid.", 502);
-      }
-      await setSession(data.token);
-      return { error: null };
+      const payload = asRecord(await res.json());
+      if (typeof payload?.error === "string") message = payload.error;
+    } catch {
+      /* non-JSON error */
+    }
+    throw new ProxyError(message, res.status);
+  }
+  return res.json();
+}
+
+function authError(e: unknown): ProxyError {
+  return e instanceof ProxyError ? e : new ProxyError("Tidak dapat menghubungi server.", 0);
+}
+
+function parseMfaStatus(value: unknown): MfaStatus {
+  const row = asRecord(value);
+  if (
+    typeof row?.enabled !== "boolean" ||
+    typeof row.recovery_codes_remaining !== "number" ||
+    !Number.isInteger(row.recovery_codes_remaining) ||
+    row.recovery_codes_remaining < 0
+  ) {
+    throw invalidAuthResponse("Respons status MFA dari server tidak valid.");
+  }
+  return {
+    enabled: row.enabled,
+    recovery_codes_remaining: row.recovery_codes_remaining,
+  };
+}
+
+function parseMfaEnrollment(value: unknown): MfaEnrollment {
+  const row = asRecord(value);
+  if (
+    typeof row?.secret !== "string" ||
+    row.secret.length === 0 ||
+    typeof row.otpauth_uri !== "string" ||
+    !row.otpauth_uri.startsWith("otpauth://") ||
+    !Array.isArray(row.recovery_codes) ||
+    row.recovery_codes.length === 0 ||
+    row.recovery_codes.some((code) => typeof code !== "string") ||
+    (row.enrollmentToken !== undefined &&
+      (typeof row.enrollmentToken !== "string" || row.enrollmentToken.length === 0))
+  ) {
+    throw invalidAuthResponse("Respons pendaftaran MFA dari server tidak valid.");
+  }
+  return {
+    secret: row.secret,
+    otpauth_uri: row.otpauth_uri,
+    recovery_codes: row.recovery_codes as string[],
+    ...(typeof row.enrollmentToken === "string"
+      ? { enrollmentToken: row.enrollmentToken }
+      : {}),
+    ...(typeof row.message === "string" ? { message: row.message } : {}),
+  };
+}
+
+function parseRecoveryCodes(value: unknown): string[] {
+  const row = asRecord(value);
+  if (
+    !Array.isArray(row?.recovery_codes) ||
+    row.recovery_codes.length === 0 ||
+    row.recovery_codes.some((code) => typeof code !== "string")
+  ) {
+    throw invalidAuthResponse("Respons kode pemulihan dari server tidak valid.");
+  }
+  return row.recovery_codes as string[];
+}
+
+export const proxyAuth = {
+  async signInWithPassword(creds: { email: string; password: string }): Promise<AuthResult<PasswordLoginResponse>> {
+    try {
+      const data = parsePasswordLoginResponse(
+        await postAuth("/v1/auth/login", {
+          tenant_id: TENANT_ID,
+          email: creds.email,
+          password: creds.password,
+        })
+      );
+      if ("token" in data) await setSession(data.token);
+      return { data, error: null };
     } catch (e) {
-      if (e instanceof ProxyError) return { error: e };
-      if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError")) {
-        return { error: new ProxyError("Server tidak merespons (timeout).", 504) };
-      }
-      return { error: new ProxyError("Tidak dapat menghubungi server.", 0) };
+      return { data: null, error: authError(e) };
     }
   },
+
+  async verifyLoginMfa(mfaToken: string, code: string): Promise<AuthResult<StaffSession>> {
+    try {
+      const data = parseStaffSession(
+        await postAuth("/v1/auth/login/mfa", { mfaToken, code })
+      );
+      await setSession(data.token);
+      return { data, error: null };
+    } catch (e) {
+      return { data: null, error: authError(e) };
+    }
+  },
+
+  async enrollMfaWithToken(
+    enrollmentToken: string
+  ): Promise<AuthResult<MfaBootstrapEnrollment>> {
+    try {
+      const enrollment = parseMfaEnrollment(
+        await postAuth("/v1/auth/mfa/enroll", undefined, {
+          "X-MFA-Enrollment-Token": enrollmentToken,
+        })
+      );
+      if (!enrollment.enrollmentToken) {
+        throw invalidAuthResponse("Respons verifikasi pendaftaran MFA tidak valid.");
+      }
+      return { data: enrollment as MfaBootstrapEnrollment, error: null };
+    } catch (e) {
+      return { data: null, error: authError(e) };
+    }
+  },
+
+  async verifyMfaEnrollmentWithToken(
+    enrollmentToken: string,
+    code: string
+  ): Promise<AuthResult<{ enabled: true }>> {
+    try {
+      const data = asRecord(
+        await postAuth(
+          "/v1/auth/mfa/verify",
+          { code },
+          { "X-MFA-Enrollment-Token": enrollmentToken }
+        )
+      );
+      if (data?.enabled !== true) {
+        throw invalidAuthResponse("Respons verifikasi MFA dari server tidak valid.");
+      }
+      return { data: { enabled: true }, error: null };
+    } catch (e) {
+      return { data: null, error: authError(e) };
+    }
+  },
+
+  async getMfaStatus(): Promise<MfaStatus> {
+    return parseMfaStatus(
+      await proxyFetch<unknown>("/v1/auth/mfa/status", { sessionOnly: true })
+    );
+  },
+
+  async enrollMfa(): Promise<MfaEnrollment> {
+    return parseMfaEnrollment(
+      await proxyFetch<unknown>("/v1/auth/mfa/enroll", {
+        method: "POST",
+        body: {},
+        sessionOnly: true,
+      })
+    );
+  },
+
+  async verifyMfaEnrollment(code: string): Promise<{ enabled: true }> {
+    const data = asRecord(
+      await proxyFetch<unknown>("/v1/auth/mfa/verify", {
+        method: "POST",
+        body: { code },
+        sessionOnly: true,
+      })
+    );
+    if (data?.enabled !== true) {
+      throw invalidAuthResponse("Respons verifikasi MFA dari server tidak valid.");
+    }
+    return { enabled: true };
+  },
+
+  async regenerateMfaRecoveryCodes(code: string): Promise<string[]> {
+    return parseRecoveryCodes(
+      await proxyFetch<unknown>("/v1/auth/mfa/recovery-codes", {
+        method: "POST",
+        body: { code },
+        sessionOnly: true,
+      })
+    );
+  },
+
+  async disableMfa(code: string): Promise<{ enabled: false }> {
+    const data = asRecord(
+      await proxyFetch<unknown>("/v1/auth/mfa/disable", {
+        method: "POST",
+        body: { code },
+        sessionOnly: true,
+      })
+    );
+    if (data?.enabled !== false) {
+      throw invalidAuthResponse("Respons nonaktifkan MFA dari server tidak valid.");
+    }
+    return { enabled: false };
+  },
+
   async signOut(): Promise<void> {
     // Revoke server-side first. The proxy has POST /v1/auth/logout,
     // which DELETEs the session row; without calling it the token
-    // stays valid for the full 30-day SessionTTL after the user
+    // stays valid for the full 7-day SessionTTL after the user
     // pressed "Keluar", which matters on a shared device where the
     // next person could restore the cookie from browser history.
     //
@@ -247,7 +529,8 @@ export const proxyAuth = {
     }
     await clearSession();
   },
-  async getUser(): Promise<{ data: { user: { id: string; email: string; role?: string } | null } }> {
+
+  async getUser(): Promise<{ data: { user: AuthUser | null } }> {
     return cachedGetUser();
   },
 };
@@ -258,8 +541,8 @@ export const proxyAuth = {
 // cached call per request removes the duplicates.
 const cachedGetUser = cache(async () => {
   try {
-    const me = await proxyFetch<{ user: { id: string; email: string; role?: string } }>("/v1/auth/me");
-    return { data: { user: me.user } };
+    const me = await proxyFetch<{ user?: AuthUser | null }>("/v1/auth/me");
+    return { data: { user: me.user ?? null } };
   } catch (e) {
     const status = (e as ProxyError)?.status;
     // Only a definitive auth answer means "signed out". A timeout, a 5xx

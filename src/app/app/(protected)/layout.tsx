@@ -7,7 +7,7 @@ import type { Profile } from "@/lib/types";
 /**
  * Real session validation + role loading.
  * Combined with the optimistic check in src/proxy.ts this guards /app/*.
- * Sessions are permanent — no idle timeout; logout is manual only.
+ * Sessions last 7 days — there is no idle timeout; logout is manual only.
  */
 export default async function ProtectedLayout({
   children,

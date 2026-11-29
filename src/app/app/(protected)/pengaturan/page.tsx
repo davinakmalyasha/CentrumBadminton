@@ -11,6 +11,7 @@ import {
 } from "@/components/app/SettingsForms";
 import { ToggleCourtActiveButton, ToggleStaffActiveButton } from "@/components/app/SettingsControls";
 import { VenueHoursFields } from "@/components/app/SettingsForms";
+import MfaSettings from "@/components/app/MfaSettings";
 
 export const metadata = { title: "Pengaturan · Centrum Manager" };
 
@@ -37,7 +38,7 @@ export default async function PengaturanPage() {
   // listMyDevices() scopes to the caller via RLS + explicit profile filter;
   // the previous raw push_subscriptions query worked only because RLS
   // happened to scope it — brittle and easy to regress.
-  const [courtsRes, pricingRes, profilesRes] = await Promise.all([
+  const [courtsRes, pricingRes, profilesRes, mfaRes] = await Promise.all([
     supabase.from("courts").select("id,name,is_active,sort_order").order("sort_order"),
     supabase
       .from("pricing_rules")
@@ -48,6 +49,13 @@ export default async function PengaturanPage() {
       .from("profiles")
       .select("id,full_name,phone,role,is_active")
       .order("created_at"),
+    supabase.auth.getMfaStatus().then(
+      (status) => ({ status, error: null }),
+      (_error: unknown) => ({
+        status: null,
+        error: "Status MFA tidak dapat dimuat. Coba muat ulang halaman.",
+      })
+    ),
   ]);
 
   const courts = (courtsRes.data ?? []) as CourtRow[];
@@ -149,7 +157,7 @@ export default async function PengaturanPage() {
           Buat akun pegawai langsung dari sini, lalu bagikan email &amp; password.
           Nonaktifkan akses kapan pun tanpa menghapus data.
         </p>
-        <NewStaffForm />
+        <NewStaffForm mfaEnabled={mfaRes.status?.enabled ?? false} />
         <ul className="mt-3 space-y-2">
           {profiles.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 px-3 py-2.5">
@@ -175,6 +183,8 @@ export default async function PengaturanPage() {
       </section>
         </>
       )}
+
+      <MfaSettings initialStatus={mfaRes.status} initialError={mfaRes.error} />
     </div>
   );
 }

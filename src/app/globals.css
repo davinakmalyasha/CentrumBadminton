@@ -178,6 +178,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Native modal dialogs (for example MFA disable confirmation) must contain
+   scroll chaining without hiding the root scrollbar and shifting the page. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .manager-drawer,
   .manager-sidebar,
