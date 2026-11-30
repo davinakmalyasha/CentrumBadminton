@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Check, Flag, Trash2, UserX } from "lucide-react";
 import { updateBookingStatus, deleteBooking, type ActionState } from "@/app/app/(protected)/actions";
 import ConfirmActionButton from "./ConfirmAction";
+import StaffPaymentButton from "./StaffPaymentButton";
 import { useRole } from "./RoleContext";
 
 const initial: ActionState = { error: null };
@@ -113,6 +114,13 @@ export default function BookingActions({
           </button>
         </form>
       )}
+      {/* Staff-safe payment: pegawai records from the booking without
+          opening /app/pembayaran or reading the ledger. Owner keeps the
+          full ledger screen; staff gets only this scoped affordance. */}
+      {(status === "pending" ||
+        status === "confirmed" ||
+        status === "checked_in" ||
+        status === "completed") && <StaffPaymentButton bookingId={bookingId} />}
       {role === "owner" && (
         <ConfirmActionButton
           formAction={delAction}

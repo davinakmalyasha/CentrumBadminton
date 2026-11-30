@@ -16,7 +16,15 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/ratelimit", () => ({
   rateLimitDistributed: mocks.rateLimitDistributed,
 }));
-vi.mock("@/lib/proxy/client", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/proxy/client", () => ({
+  createClient: mocks.createClient,
+  proxyFetch: vi.fn(async (path: string) => {
+    if (String(path).includes("/payments/balance")) {
+      return { price: 100000, paid: 0, outstanding: 100000, payment_status: "unpaid" };
+    }
+    throw new Error(`unexpected proxyFetch in test: ${path}`);
+  }),
+}));
 
 type FakeResult = { data: unknown; error: null | { message: string; status?: number } };
 

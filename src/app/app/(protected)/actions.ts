@@ -562,24 +562,48 @@ export async function recordPayment(
   // Reject overpayment against the booking's outstanding balance. Any
   // status can be paid, so ask for the full set rather than relying on
   // the confirmed-only list default.
-  const { data: booking } = await supabase
-    .from("bookings")
-    .select("computed_price,override_price")
-    .eq("id", bookingId)
-    .in("status", ALL_BOOKING_STATUSES)
-    .maybeSingle();
-  if (!booking) return { error: "Booking tidak ditemukan." };
+  // Staff-safe: GET /payments is owner-only, so a pegawai cannot sum the
+  // ledger directly. Use the staff-safe /payments/balance endpoint, which
+  // returns only aggregates for one booking. Strict no-tolerance: any
+  // amount above outstanding is rejected both here and by the backend.
+  const { proxyFetch: fetchBalance } = await import("@/lib/proxy/client");
+  let price = 0;
+  let outstanding = 0;
+  try {
+    const bal = await fetchBalance<{
+      price: number;
+      paid: number;
+      outstanding: number;
+      payment_status: string;
+    }>(`${PROXY_PREFIX}/payments/balance`, {
+      query: { booking_id: bookingId },
+    });
+    price = Number(bal.price) || 0;
+    outstanding = Math.max(Number(bal.outstanding) || 0, 0);
+  } catch {
+    // Fallback for older backends without /balance: owner path via ledger.
+    // Staff without list access get paid=0 here, but the backend create
+    // still enforces the true outstanding, so this never over-collects.
+    const { data: booking } = await supabase
+      .from("bookings")
+      .select("computed_price,override_price")
+      .eq("id", bookingId)
+      .in("status", ALL_BOOKING_STATUSES)
+      .maybeSingle();
+    if (!booking) return { error: "Booking tidak ditemukan." };
+    price = Number(booking.override_price ?? booking.computed_price) || 0;
+    const { data: paidRows } = await supabase
+      .from("payments")
+      .select("amount")
+      .eq("booking_id", bookingId);
+    const paid = ((paidRows ?? []) as Array<{ amount: number }>).reduce(
+      (a, p) => a + Number(p.amount),
+      0
+    );
+    outstanding = Math.max(price - paid, 0);
+  }
 
-  const price = Number(booking.override_price ?? booking.computed_price) || 0;
-  const { data: paidRows } = await supabase
-    .from("payments")
-    .select("amount")
-    .eq("booking_id", bookingId);
-  const paid = ((paidRows ?? []) as Array<{ amount: number }>).reduce(
-    (a, p) => a + Number(p.amount),
-    0
-  );
-  const outstanding = Math.max(price - paid, 0);
+  if (price <= 0) return { error: "Booking tidak ditemukan." };
 
   if (outstanding === 0) {
     return { error: "Booking ini sudah lunas." };
@@ -606,6 +630,45 @@ export async function recordPayment(
   revalidatePath("/app/laporan/riwayat");
   revalidatePath("/app/laporan/keuangan");
   return { error: null, ok: true };
+}
+
+export type BalanceState = {
+  price: number;
+  paid: number;
+  outstanding: number;
+  payment_status: string;
+};
+
+/**
+ * Staff-safe balance for one booking. Used by the jadwal "Catat Bayar"
+ * affordance so pegawai never opens /app/pembayaran and never reads the
+ * ledger. Returns only aggregates, never rows.
+ */
+export async function getBookingBalance(
+  bookingId: string
+): Promise<{ data: BalanceState | null; error: string | null }> {
+  const { supabase } = await requireUser();
+  void supabase;
+  if (!bookingId) return { data: null, error: "Booking tidak valid" };
+  const { proxyFetch } = await import("@/lib/proxy/client");
+  try {
+    const bal = await proxyFetch<BalanceState>(
+      `${PROXY_PREFIX}/payments/balance`,
+      { query: { booking_id: bookingId } }
+    );
+    return {
+      data: {
+        price: Number(bal.price) || 0,
+        paid: Number(bal.paid) || 0,
+        outstanding: Math.max(Number(bal.outstanding) || 0, 0),
+        payment_status: String(bal.payment_status ?? ""),
+      },
+      error: null,
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Gagal memuat sisa tagihan.";
+    return { data: null, error: msg };
+  }
 }
 
 export async function deletePayment(
