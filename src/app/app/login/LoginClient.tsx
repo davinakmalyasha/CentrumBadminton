@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useActionState } from "react";
-import Image from "next/image";
 import {
   CircleAlert,
   Clock,
@@ -32,6 +31,15 @@ const initialState: SignInState = {
 
 const MFA_INPUT_PATTERN = "(?:[0-9]{6}|[0-9a-fA-F]{16}|[0-9a-fA-F]{4}(?:-[0-9a-fA-F]{4}){3})";
 
+/**
+ * Staff login, monochrome to match the manager shell (zinc surfaces, black
+ * primary actions). No brand-color accents and no decorative logo medallion:
+ * the card is just the eyebrow, title, and the form. Error red is the only
+ * chromatic color left — it carries meaning, not branding.
+ */
+const inputClass =
+  "login-input w-full rounded-xl border border-zinc-700 bg-zinc-950/70 px-3 py-2.5 text-base text-zinc-50 placeholder:text-zinc-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] transition focus:border-zinc-300 focus:ring-2 focus:ring-white/20 focus:outline-none";
+
 function BootstrapEnrollmentPanel({
   enrollment,
   email,
@@ -53,12 +61,12 @@ function BootstrapEnrollmentPanel({
       <input type="hidden" name="enrollmentToken" value={enrollment.enrollmentToken} />
       <input type="hidden" name="expires_in" value={expiresIn} />
 
-      <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 px-3.5 py-3">
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-orange-200">
+      <div className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
+        <p className="flex items-center gap-2 text-[13px] font-semibold text-zinc-100">
           <KeyRound className="h-4 w-4" aria-hidden="true" />
           Pendaftaran MFA wajib diselesaikan
         </p>
-        <p className="mt-1 text-[12px] leading-relaxed text-neutral-400">
+        <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
           Tambahkan akun ini ke aplikasi autentikator, simpan kode pemulihan, lalu verifikasi
           kode 6 digit. Tautan verifikasi sekali pakai dan berlaku sekitar {Math.max(1, Math.ceil(expiresIn / 60))} menit.
         </p>
@@ -67,7 +75,7 @@ function BootstrapEnrollmentPanel({
       <MfaEnrollmentFields enrollment={enrollment} />
 
       <div>
-        <label htmlFor="bootstrap-mfa-code" className="mb-1.5 block text-sm font-medium text-neutral-300">
+        <label htmlFor="bootstrap-mfa-code" className="mb-1.5 block text-sm font-medium text-zinc-300">
           Kode 6 digit dari aplikasi autentikator
         </label>
         <input
@@ -89,25 +97,25 @@ function BootstrapEnrollmentPanel({
           }}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "bootstrap-mfa-hint login-error" : "bootstrap-mfa-hint"}
-          className="w-full rounded-xl border border-neutral-700 bg-neutral-950/70 px-3 py-2.5 font-mono text-[15px] tracking-widest text-white placeholder:text-neutral-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/30 focus:outline-none"
+          className={`${inputClass} font-mono tracking-widest`}
         />
-        <p id="bootstrap-mfa-hint" className="mt-1.5 text-xs leading-relaxed text-neutral-500">
+        <p id="bootstrap-mfa-hint" className="mt-1.5 text-xs leading-relaxed text-zinc-500">
           Kode pemulihan tidak digunakan pada langkah ini. Jika verifikasi gagal, masukkan
           email dan kata sandi lagi untuk memulai pendaftaran baru.
         </p>
       </div>
 
-      <label className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-neutral-300">
+      <label className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-zinc-300">
         <input
           type="checkbox"
           checked={savedCodes}
           onChange={(event) => onSavedCodesChange(event.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-orange-500"
+          className="mt-0.5 h-4 w-4 accent-zinc-100"
         />
         Saya sudah menyimpan kode pemulihan di tempat yang aman.
       </label>
       {!savedCodes && (
-        <p className="text-[11px] text-neutral-500">Centang kotak di atas setelah kode pemulihan tersimpan.</p>
+        <p className="text-[11px] text-zinc-500">Centang kotak di atas setelah kode pemulihan tersimpan.</p>
       )}
     </>
   );
@@ -147,63 +155,34 @@ export default function LoginClient({
   }, [state.error]);
 
   return (
-    <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-neutral-950 px-4 py-10">
-      {/* ---- ambient background (decorative only) ---- */}
+    <main className="relative flex min-h-svh items-center justify-center overflow-hidden bg-zinc-950 px-4 py-10">
+      {/* ---- ambient background (decorative only, monochrome) ---- */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="login-orb login-orb-a absolute -top-32 -left-32 h-96 w-96 rounded-full bg-orange-600/25 blur-[110px]" />
-        <div className="login-orb login-orb-b absolute -right-32 -bottom-32 h-[28rem] w-[28rem] rounded-full bg-sky-600/15 blur-[120px]" />
         <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_40%,black,transparent)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(255,122,0,0.12),transparent)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(255,255,255,0.07),transparent)]" />
       </div>
 
       <div className="login-enter relative w-full max-w-sm">
         {/* ---- card ---- */}
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/80 shadow-[0_24px_80px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
-          {/* top accent line */}
-          <div
-            aria-hidden="true"
-            className="h-1 w-full bg-gradient-to-r from-orange-600 via-orange-500 to-amber-400"
-          />
-
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/80 shadow-[0_24px_80px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           <div className="px-6 pt-7 pb-6 sm:px-7">
-            {/* logo */}
+            {/* header */}
             <div className="mb-5 text-center">
-              <div className="relative mx-auto mb-4 h-[72px] w-[72px]">
-                <div
-                  aria-hidden="true"
-                  className="absolute -inset-2 rounded-full bg-orange-500/20 blur-lg"
-                />
-                <Image
-                  src="/centrumLOGO-circle.png"
-                  alt="Logo Centrum Badminton Arena"
-                  width={72}
-                  height={72}
-                  priority
-                  className="relative h-[72px] w-[72px] rounded-full object-cover ring-2 ring-orange-500/50 shadow-[0_8px_28px_-6px_rgba(255,122,0,0.55)]"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0.5 bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-neutral-900 bg-emerald-500"
-                >
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
-                </span>
-              </div>
-
-              <p className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold tracking-widest text-orange-300 uppercase">
+              <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold tracking-widest text-zinc-300 uppercase">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Portal Staff
               </p>
               <h1 className="text-xl font-bold tracking-tight text-white">
                 Centrum Badminton Arena
               </h1>
-              <p className="mt-1 text-sm text-neutral-400">
+              <p className="mt-1 text-sm text-zinc-400">
                 Masuk untuk mengelola booking &amp; pembayaran
               </p>
             </div>
 
             <div className="mb-4 flex items-center justify-between text-[11px] font-semibold">
-              <span className="text-neutral-400">Langkah {isMfa || isEnroll ? 2 : 1} dari 2</span>
-              <span className={isMfa || isEnroll ? "text-orange-300" : "text-neutral-500"} aria-current={isMfa || isEnroll ? "step" : undefined}>
+              <span className="text-zinc-400">Langkah {isMfa || isEnroll ? 2 : 1} dari 2</span>
+              <span className={isMfa || isEnroll ? "text-zinc-100" : "text-zinc-500"} aria-current={isMfa || isEnroll ? "step" : undefined}>
                 {isEnroll ? "Siapkan MFA" : isMfa ? "Verifikasi MFA" : "Email & kata sandi"}
               </span>
             </div>
@@ -223,13 +202,13 @@ export default function LoginClient({
               </h2>
 
               {sessionNotice && (
-                <p role="status" className="rounded-xl border border-sky-500/20 bg-sky-500/10 px-3.5 py-3 text-[13px] font-semibold text-sky-200">
+                <p role="status" className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3 text-[13px] font-semibold text-zinc-200">
                   {sessionNotice}
                 </p>
               )}
 
               {state.message && (
-                <p role="status" className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-3 text-[13px] font-semibold text-emerald-300">
+                <p role="status" className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3 text-[13px] font-semibold text-zinc-200">
                   {state.message}
                 </p>
               )}
@@ -254,12 +233,12 @@ export default function LoginClient({
                   <input type="hidden" name="mfaToken" value={state.mfaToken ?? ""} />
                   <input type="hidden" name="expires_in" value={state.expiresIn ?? 300} />
 
-                  <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 px-3.5 py-3">
-                    <p className="flex items-center gap-2 text-[13px] font-semibold text-orange-200">
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
+                    <p className="flex items-center gap-2 text-[13px] font-semibold text-zinc-100">
                       <KeyRound className="h-4 w-4" aria-hidden="true" />
                       Kode autentikasi diperlukan
                     </p>
-                    <p className="mt-1 text-[12px] leading-relaxed text-neutral-400">
+                    <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
                       Gunakan kode 6 digit dari aplikasi autentikator atau salah satu kode pemulihan.
                       Tantangan ini sekali pakai dan berlaku sekitar {Math.max(1, Math.ceil((state.expiresIn ?? 300) / 60))} menit.
                     </p>
@@ -268,14 +247,14 @@ export default function LoginClient({
                   <div>
                     <label
                       htmlFor="mfa-code"
-                      className="mb-1.5 block text-sm font-medium text-neutral-300"
+                      className="mb-1.5 block text-sm font-medium text-zinc-300"
                     >
                       Kode 6 digit atau kode pemulihan
                     </label>
                     <div className="group relative">
                       <ShieldCheck
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-neutral-500 transition-colors group-focus-within:text-orange-400"
+                        className="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-zinc-500 transition-colors group-focus-within:text-zinc-100"
                       />
                       <input
                         ref={codeRef}
@@ -298,10 +277,10 @@ export default function LoginClient({
                         }}
                         aria-invalid={Boolean(state.error)}
                         aria-describedby={state.error ? "mfa-code-hint login-error" : "mfa-code-hint"}
-                        className="w-full rounded-xl border border-neutral-700 bg-neutral-950/70 py-2.5 pr-3 pl-10 font-mono text-[15px] tracking-wider text-white placeholder:text-neutral-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/30 focus:outline-none"
+                        className={`${inputClass} pl-10 font-mono tracking-wider`}
                       />
                     </div>
-                    <p id="mfa-code-hint" className="mt-1.5 text-xs leading-relaxed text-neutral-500">
+                    <p id="mfa-code-hint" className="mt-1.5 text-xs leading-relaxed text-zinc-500">
                       Kode pemulihan memiliki format xxxx-xxxx-xxxx-xxxx. Bila verifikasi gagal,
                       masukkan email dan kata sandi lagi untuk membuat tantangan baru.
                     </p>
@@ -312,30 +291,31 @@ export default function LoginClient({
                   <div>
                     <label
                       htmlFor="email"
-                      className="mb-1.5 block text-sm font-medium text-neutral-300"
+                      className="mb-1.5 block text-sm font-medium text-zinc-300"
                     >
                       Email
                     </label>
                     <div className="group relative">
                       <Mail
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-neutral-500 transition-colors group-focus-within:text-orange-400"
+                        className="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-zinc-500 transition-colors group-focus-within:text-zinc-100"
                       />
                       <input
                         ref={emailRef}
                         id="email"
                         name="email"
                         type="email"
-                        autoComplete="email"
+                        autoComplete="username"
                         autoCorrect="off"
                         autoCapitalize="none"
                         spellCheck={false}
                         required
                         defaultValue={state.email}
                         placeholder="nama@email.com"
+                        enterKeyHint="next"
                         aria-invalid={Boolean(state.error)}
                         aria-describedby={state.error ? "login-error" : undefined}
-                        className="w-full rounded-xl border border-neutral-700 bg-neutral-950/70 py-2.5 pr-3 pl-10 text-[15px] text-white placeholder:text-neutral-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/30 focus:outline-none"
+                        className={`${inputClass} pl-10`}
                       />
                     </div>
                   </div>
@@ -343,14 +323,14 @@ export default function LoginClient({
                   <div>
                     <label
                       htmlFor="password"
-                      className="mb-1.5 block text-sm font-medium text-neutral-300"
+                      className="mb-1.5 block text-sm font-medium text-zinc-300"
                     >
                       Kata Sandi
                     </label>
                     <div className="group relative">
                       <Lock
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-neutral-500 transition-colors group-focus-within:text-orange-400"
+                        className="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-zinc-500 transition-colors group-focus-within:text-zinc-100"
                       />
                       <input
                         id="password"
@@ -359,6 +339,7 @@ export default function LoginClient({
                         autoComplete="current-password"
                         required
                         placeholder="••••••••"
+                        enterKeyHint="done"
                         aria-invalid={Boolean(state.error)}
                         aria-describedby={
                           state.error
@@ -382,7 +363,7 @@ export default function LoginClient({
                           }
                         }}
                         onBlur={() => setCapsOn(false)}
-                        className="w-full rounded-xl border border-neutral-700 bg-neutral-950/70 py-2.5 pr-11 pl-10 text-[15px] text-white placeholder:text-neutral-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/30 focus:outline-none"
+                        className={`${inputClass} pr-11 pl-10`}
                       />
                       <button
                         type="button"
@@ -398,7 +379,7 @@ export default function LoginClient({
                             ? "Sembunyikan kata sandi"
                             : "Tampilkan kata sandi"
                         }
-                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-lg p-2 text-neutral-500 transition hover:bg-white/5 hover:text-neutral-200 focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:outline-none active:scale-95"
+                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-lg p-2 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:outline-none active:scale-95"
                       >
                         {showPassword ? (
                           <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -411,7 +392,7 @@ export default function LoginClient({
                     {capsOn && (
                       <p
                         id="caps-hint"
-                        className="login-fade-in mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-400"
+                        className="login-fade-in mt-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-400"
                         role="status"
                       >
                         <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
@@ -452,13 +433,8 @@ export default function LoginClient({
               <button
                 type="submit"
                 disabled={pending || (isEnroll && !enrollmentAcknowledged)}
-                className="group relative min-h-12 w-full overflow-hidden rounded-xl bg-gradient-to-b from-orange-500 to-orange-600 px-4 py-2.5 font-semibold text-white shadow-[0_12px_30px_-8px_rgba(255,122,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)] transition hover:from-orange-400 hover:to-orange-600 hover:shadow-[0_16px_36px_-8px_rgba(255,122,0,0.7)] focus-visible:ring-2 focus-visible:ring-orange-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900 focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:shadow-[0_12px_30px_-8px_rgba(255,122,0,0.6)]"
+                className="relative min-h-12 w-full rounded-xl bg-white px-4 py-2.5 font-semibold text-zinc-950 shadow-[0_12px_30px_-12px_rgba(255,255,255,0.35),inset_0_1px_0_rgba(255,255,255,0.6)] transition hover:bg-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-300 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {/* shine sweep */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-full group-disabled:translate-x-[-100%]"
-                />
                 <span className="relative flex items-center justify-center gap-2">
                   {pending ? (
                     <>
@@ -489,9 +465,9 @@ export default function LoginClient({
             </form>
 
             {/* trust row */}
-            <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-neutral-500">
+            <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-zinc-500">
               <ShieldCheck
-                className="h-3.5 w-3.5 text-emerald-500/80"
+                className="h-3.5 w-3.5"
                 aria-hidden="true"
               />
               <span>Sesi 7 hari · Khusus staff &amp; owner</span>
@@ -500,7 +476,7 @@ export default function LoginClient({
         </div>
 
         {/* footer meta */}
-        <div className="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-neutral-500">
+        <div className="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500">
           <Clock className="h-3.5 w-3.5" aria-hidden="true" />
           <p>Buka setiap hari 07.00–23.00 WIB · Centrum Badminton Arena</p>
         </div>

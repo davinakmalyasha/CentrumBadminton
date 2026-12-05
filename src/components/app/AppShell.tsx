@@ -96,10 +96,14 @@ export default function AppShell({
           {/* Breadcrumbs own this slot on every viewport. The brand + account
               line that used to sit here on mobile duplicated the drawer header
               verbatim (displayName · roleLabel), so it is gone; on desktop
-              this fills the empty half the justify-end buttons left behind. */}
+              this fills the empty half the justify-end buttons left behind.
+              The icon group carries ms-auto so it stays pinned right on
+              Beranda too, where Breadcrumbs renders nothing (there is no
+              trail for /app itself) and justify-between alone would
+              collapse the lone group to the start edge. */}
           <Breadcrumbs className="min-w-0 flex-1" />
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
             <button
               ref={aiTriggerRef}
               type="button"

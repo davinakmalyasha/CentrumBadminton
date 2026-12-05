@@ -61,6 +61,8 @@ export default function TimelineGrid({
     (_, i) => pricing.openHour + i
   );
   const ROW_H = 44; // px per hour — matches the 44px tap-target baseline
+  const ROW_GAP = 6; // px between hour rows (space-y-1.5 below) so the
+  // dashed cells read as separate hours instead of one continuous column
 
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -96,7 +98,7 @@ export default function TimelineGrid({
           ))}
         </div>
 
-        <div className="p-2">
+        <div className="space-y-1.5 p-2">
           {/* Hour rows */}
           {hours.map((h) => (
             <div
@@ -117,7 +119,13 @@ export default function TimelineGrid({
                 if (block && block.startHour === h) {
                   const style = STATUS_STYLE[block.status] ?? STATUS_STYLE.confirmed;
                   const label = STATUS_LABEL[block.status] ?? block.status;
-                  const spanH = (block.endHour - block.startHour) * ROW_H - 4;
+                  // A multi-hour block also covers the gaps between the
+                  // rows it spans (ROW_GAP per internal boundary), minus
+                  // the same 4px bottom inset as the contiguous layout.
+                  const spanH =
+                    (block.endHour - block.startHour) * ROW_H +
+                    (block.endHour - block.startHour - 1) * ROW_GAP -
+                    4;
                   const isBlocked = block.status === "blocked";
                   return (
                     <div key={c.id} className="relative" style={{ height: ROW_H }}>

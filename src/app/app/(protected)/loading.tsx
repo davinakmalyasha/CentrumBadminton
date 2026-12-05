@@ -1,17 +1,10 @@
-import Shuttlecock from "@/components/icons/Shuttlecock";
+import PageSkeleton from "@/components/app/PageSkeleton";
 
+/**
+ * Instant shell, skeleton data: AppShell (sidebar/header) already painted,
+ * so this only stands in for the Beranda content while its reads resolve.
+ * Child segments ship their own loading.tsx with a matching shape.
+ */
 export default function Loading() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center" aria-busy="true">
-      <div className="flex flex-col items-center gap-3">
-        <Shuttlecock
-          className="h-10 w-10 animate-bounce text-zinc-400"
-          strokeWidth={1.5}
-        />
-        <p className="text-xs font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-          Memuat…
-        </p>
-      </div>
-    </div>
-  );
+  return <PageSkeleton variant="dashboard" />;
 }

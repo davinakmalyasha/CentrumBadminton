@@ -10,7 +10,7 @@
  * Vercel exposes hostnames without a protocol, so normalise those.
  */
 const DEV_URL = "http://localhost:3000";
-const PROD_FALLBACK = "https://centrum-badminton.vercel.app";
+const PROD_FALLBACK = "https://centrumbadminton.web.id";
 
 function withProtocol(value: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;

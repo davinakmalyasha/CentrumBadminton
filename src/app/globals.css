@@ -255,30 +255,16 @@ dialog::backdrop {
   }
 }
 
-.login-orb-a {
-  animation: login-drift-a 9s ease-in-out infinite alternate;
-}
-
-.login-orb-b {
-  animation: login-drift-b 11s ease-in-out infinite alternate;
-}
-
-@keyframes login-drift-a {
-  from {
-    transform: translate(0, 0) scale(1);
-  }
-  to {
-    transform: translate(40px, 30px) scale(1.08);
-  }
-}
-
-@keyframes login-drift-b {
-  from {
-    transform: translate(0, 0) scale(1);
-  }
-  to {
-    transform: translate(-36px, -28px) scale(1.06);
-  }
+/* Browser autofill paints fields white/blue, which clashed with the dark
+   monochrome card (bright white inputs on a near-black form). Keep the
+   surface dark and the text light once the browser fills credentials. */
+.login-input:-webkit-autofill,
+.login-input:-webkit-autofill:hover,
+.login-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #fafafa;
+  caret-color: #fafafa;
+  -webkit-box-shadow: inset 0 0 0 1000px #09090b;
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 .login-shake {
@@ -321,8 +307,6 @@ dialog::backdrop {
 
 @media (prefers-reduced-motion: reduce) {
   .login-enter,
-  .login-orb-a,
-  .login-orb-b,
   .login-shake,
   .login-fade-in {
     animation: none;

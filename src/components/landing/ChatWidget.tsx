@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, MessageCircle, Send, Trash2, X } from "lucide-react";
+import { MessageCircle, Send, Trash2, X } from "lucide-react";
 
 type Msg = { role: "user" | "assistant"; text: string };
 
@@ -273,10 +273,15 @@ export default function ChatWidget() {
             ))}
             {pending && (
               <div className="flex justify-start">
-                <div className="rounded-2xl rounded-bl-md bg-slate-100 px-3 py-2 text-sm text-navy-700/60">
-                  <span className="inline-flex animate-pulse items-center gap-1.5">
-                    <Bot className="h-3.5 w-3.5" /> sedang cek jadwal…
+                <div className="rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3">
+                  {/* Typing dots — same indicator as the owner AI chat
+                      (manager-dot stagger in globals.css). */}
+                  <span className="flex items-center gap-1" aria-hidden="true">
+                    <span className="manager-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+                    <span className="manager-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+                    <span className="manager-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
                   </span>
+                  <span className="sr-only">Sedang menjawab…</span>
                 </div>
               </div>
             )}
