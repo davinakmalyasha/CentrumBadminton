@@ -8,7 +8,10 @@ import { clientIp, rateLimitDistributed } from "@/lib/ratelimit";
 // central history ag:{tenant}:client:client:{ip}.
 // DELETE clears the caller's client memory (server Redis only).
 
-const PROXY_TIMEOUT_MS = 30_000;
+// Above the backend turn deadline (adkrunner.TurnTimeout = 110s in
+// AgentsProxy) so a slow-but-valid reply is never aborted into the
+// canned fallback mid-flight.
+const PROXY_TIMEOUT_MS = 120_000;
 const FALLBACK_TIMEOUT_MS = 5_000;
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_WORDS = 20;
