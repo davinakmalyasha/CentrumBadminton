@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { nextTabIndex } from "../src/components/app/ModalFocus";
 
 /**
@@ -85,6 +85,34 @@ describe("modals and focus management (P1-18)", () => {
     const popover = source("src/components/app/AiChatPopover.tsx");
     expect(popover).toContain("useModalFocus");
     expect(popover).toContain("safe-area-inset-bottom");
+  });
+});
+
+describe("offline and reconnect (lag/offline state)", () => {
+  it("SW fallback is the self-contained static page, not a styled route", () => {
+    const sw = source("public/sw.js");
+    expect(sw).toContain('OFFLINE_URL = "/offline.html"');
+    const offline = source("public/offline.html");
+    // Inline styles only — no stylesheet that could fail to load offline.
+    expect(offline).toContain("<style>");
+    expect(offline).not.toContain("/_next/static");
+    expect(existsSync(new URL("../src/app/offline/page.tsx", import.meta.url))).toBe(false);
+  });
+
+  it("offline page auto-reconnects: probes health and reloads itself", () => {
+    const offline = source("public/offline.html");
+    expect(offline).toContain('addEventListener("online"');
+    expect(offline).toContain('fetch("/api/health"');
+    expect(offline).toContain("location.reload()");
+  });
+
+  it("manager shows an offline pill and auto-refreshes on reconnect", () => {
+    const guard = source("src/components/app/ConnectionGuard.tsx");
+    expect(guard).toContain('addEventListener("online"');
+    expect(guard).toContain('addEventListener("offline"');
+    expect(guard).toContain("router.refresh()");
+    const shell = source("src/components/app/AppShell.tsx");
+    expect(shell).toContain("<ConnectionGuard />");
   });
 });
 

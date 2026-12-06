@@ -1,6 +1,9 @@
 /* Centrum Badminton Arena — minimal hand-rolled service worker */
-const CACHE = "cba-v6";
-const OFFLINE_URL = "/offline";
+const CACHE = "cba-v7";
+// Static self-contained page (inline CSS/JS): the old /offline route
+// depended on the Tailwind stylesheet, which is exactly what fails to
+// load while offline — the fallback rendered unstyled.
+const OFFLINE_URL = "/offline.html";
 const MAX_STATIC_ENTRIES = 120;
 
 async function trimCache(cacheName, maxEntries) {

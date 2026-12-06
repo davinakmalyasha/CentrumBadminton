@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import AiChatPopover from "./AiChatPopover";
+import ConnectionGuard from "./ConnectionGuard";
 import LogoutDialog from "./LogoutDialog";
 import Sidebar from "./Sidebar";
 import Breadcrumbs from "./Breadcrumbs";
@@ -140,6 +141,9 @@ export default function AppShell({
           </div>
         </div>
       </header>
+
+      {/* Offline pill + auto-refresh on reconnect (renders nothing online) */}
+      <ConnectionGuard />
 
       <main
         id="manager-main"
