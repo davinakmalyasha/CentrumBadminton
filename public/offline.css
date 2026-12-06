@@ -1,0 +1,85 @@
+/* Centrum Manager offline fallback styles.
+   External file on purpose: prod CSP is style-src 'self' + per-request
+   nonce, so an inline <style> in the SW-cached offline.html is blocked
+   and the page renders unstyled (giant icon, no card). A same-origin
+   stylesheet passes 'self' from cache. Precached by sw.js at install. */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f4f4f5;
+  color: #18181b;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 24px;
+  padding: 36px 28px 28px;
+  text-align: center;
+  box-shadow: 0 24px 60px -24px rgba(9, 9, 11, 0.25);
+}
+.icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 20px;
+  border-radius: 20px;
+  background: #09090b;
+  color: #fafafa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon svg { width: 32px; height: 32px; flex: none; }
+h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+p { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: #52525b; }
+.status {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #3f3f46;
+}
+.dot {
+  width: 8px; height: 8px; border-radius: 999px;
+  background: #f59e0b;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+button {
+  margin-top: 20px;
+  min-height: 48px;
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  background: #09090b;
+  color: #fafafa;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+button:active { transform: scale(0.99); }
+.note { margin-top: 16px; font-size: 12px; color: #a1a1aa; }
+@media (prefers-color-scheme: dark) {
+  body { background: #09090b; color: #fafafa; }
+  .card { background: #18181b; border-color: #27272a; }
+  .icon { background: #fafafa; color: #09090b; }
+  p { color: #a1a1aa; }
+  .status { color: #d4d4d8; }
+  button { background: #fafafa; color: #09090b; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; }
+  button:active { transform: none; }
+}

@@ -1,9 +1,12 @@
 /* Centrum Badminton Arena — minimal hand-rolled service worker */
-const CACHE = "cba-v7";
-// Static self-contained page (inline CSS/JS): the old /offline route
-// depended on the Tailwind stylesheet, which is exactly what fails to
-// load while offline — the fallback rendered unstyled.
+const CACHE = "cba-v8";
+// Static offline shell: HTML + its stylesheet, both precached at install
+// (the old /offline route depended on the Tailwind stylesheet, which is
+// exactly what fails to load while offline). Inline <style> cannot be
+// used here — prod CSP style-src is 'self' + per-request nonce, which a
+// cached static file can never match; external CSS passes 'self'.
 const OFFLINE_URL = "/offline.html";
+const OFFLINE_CSS_URL = "/offline.css";
 const MAX_STATIC_ENTRIES = 120;
 
 async function trimCache(cacheName, maxEntries) {
@@ -20,7 +23,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.add(OFFLINE_URL))
+      .then((cache) => cache.addAll([OFFLINE_URL, OFFLINE_CSS_URL]))
       .catch(() => {})
       .then(() => self.skipWaiting())
   );
@@ -85,7 +88,7 @@ self.addEventListener("fetch", (event) => {
   // Static assets: cache-first (images, icons, fonts — content-addressed or rarely changed)
   const isStatic =
     url.pathname.startsWith("/icons/") ||
-    /\.(png|jpg|jpeg|svg|woff2?|ico)$/.test(url.pathname);
+    /\.(png|jpg|jpeg|svg|woff2?|ico|css)$/.test(url.pathname);
 
   if (isStatic) {
     event.respondWith(
