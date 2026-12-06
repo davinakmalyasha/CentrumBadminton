@@ -291,7 +291,7 @@ export async function updateBookingStatus(
 
   revalidatePath("/app");
   revalidatePath("/app/jadwal");
-  revalidatePath("/app/pembayaran");
+  revalidatePath("/app/laporan/pembayaran");
   revalidatePath("/");
   return { error: null, ok: true };
 }
@@ -624,7 +624,7 @@ export async function recordPayment(
 
   if (insertError) return { error: `Gagal catat pembayaran: ${insertError.message}` };
 
-  revalidatePath("/app/pembayaran");
+  revalidatePath("/app/laporan/pembayaran");
   revalidatePath("/app");
   revalidatePath("/app/jadwal");
   revalidatePath("/app/laporan/riwayat");
@@ -641,7 +641,7 @@ export type BalanceState = {
 
 /**
  * Staff-safe balance for one booking. Used by the jadwal "Catat Bayar"
- * affordance so pegawai never opens /app/pembayaran and never reads the
+ * affordance so pegawai never opens /app/laporan/pembayaran and never reads the
  * ledger. Returns only aggregates, never rows.
  */
 export async function getBookingBalance(
@@ -683,7 +683,7 @@ export async function deletePayment(
   const { error } = await supabase.from("payments").delete().eq("id", id);
   if (error) return { error: `Gagal hapus pembayaran: ${error.message}` };
 
-  revalidatePath("/app/pembayaran");
+  revalidatePath("/app/laporan/pembayaran");
   revalidatePath("/app");
   revalidatePath("/app/laporan/riwayat");
   revalidatePath("/app/laporan/keuangan");

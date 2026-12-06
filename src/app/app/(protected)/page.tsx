@@ -7,12 +7,22 @@ import {
   formatHours,
   formatIDR,
   todayISO,
+  wibNowMinutes,
   type PricingRule,
 } from "@/lib/availability";
 import { summarizeSales } from "@/lib/kantin";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import type { Booking } from "@/lib/types";
-import { TriangleAlert, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  Clock,
+  Plus,
+  Receipt,
+  ShoppingBasket,
+  TriangleAlert,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import Shuttlecock from "@/components/icons/Shuttlecock";
 import StatCard from "@/components/app/StatCard";
@@ -154,17 +164,40 @@ export default async function DashboardPage() {
   ).filter((p) => p.stock <= p.low_stock_threshold);
 
   // Booking status breakdown. The count is everything on the books today;
-  // the sub-line is the part that still needs someone to do something.
+  // the sub-line composes every non-zero state that needs attention, so a
+  // busy afternoon (2 waiting + 1 live + 3 done) reads as all three facts
+  // instead of only the first one in a priority chain.
   const pendingCount = bookings.filter((b) => b.status === "pending").length;
   const liveCount = bookings.filter((b) => b.status === "checked_in").length;
+  const completedCount = bookings.filter((b) => b.status === "completed").length;
+  const bookingSubParts = [
+    pendingCount > 0 ? `${pendingCount} menunggu konfirmasi` : null,
+    liveCount > 0 ? `${liveCount} sedang main` : null,
+    completedCount > 0 ? `${completedCount} selesai` : null,
+  ].filter((x): x is string => x !== null);
   const bookingSub =
     bookings.length === 0
       ? "Belum ada booking"
-      : pendingCount > 0
-        ? `${pendingCount} menunggu konfirmasi`
-        : liveCount > 0
-          ? `${liveCount} sedang main`
-          : "Semua sudah dikonfirmasi";
+      : bookingSubParts.length > 0
+        ? bookingSubParts.join(" · ")
+        : "Semua sudah dikonfirmasi";
+
+  // Quick-glance strip: what's next today, and what's still owed today.
+  // unpaid/partial come from the payment_status the trigger maintains on
+  // every booking row, so both roles can read this without the payments
+  // ledger (owner-only at the proxy).
+  const toMinutes = (t: string) => {
+    const [h, m] = t.slice(0, 5).split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const nowMin = wibNowMinutes();
+  const nextBooking = bookings.find(
+    (b) =>
+      (b.status === "pending" || b.status === "confirmed") &&
+      toMinutes(b.start_time) >= nowMin
+  );
+  const unpaidToday = bookings.filter((b) => b.payment_status === "unpaid").length;
+  const partialToday = bookings.filter((b) => b.payment_status === "partial").length;
 
   // Occupancy, folded into the "Booking hari ini" tile below rather than
   // given its own card: both figures come from this one `bookings` array for
@@ -222,6 +255,41 @@ export default async function DashboardPage() {
         </p>
       )}
 
+      {/* Quick actions — the three things staff reach for most, without
+          opening the drawer/rail first. Owner also gets Laporan. */}
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/app/booking/baru"
+          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Tambah Booking
+        </Link>
+        <Link
+          href="/app/jadwal"
+          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+        >
+          <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          Jadwal Hari Ini
+        </Link>
+        <Link
+          href="/app/kantin"
+          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+        >
+          <ShoppingBasket className="h-4 w-4" aria-hidden="true" />
+          Kasir Kantin
+        </Link>
+        {isOwner && (
+          <Link
+            href="/app/laporan"
+            className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+          >
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+            Laporan
+          </Link>
+        )}
+      </div>
+
       {/* Revenue keeps the full row: it is the number staff read first.
           It is owner-only because GET /payments is owner-only; for a
           pegawai this whole card is replaced by an operational summary
@@ -231,7 +299,7 @@ export default async function DashboardPage() {
           icon={Wallet}
           label="Pendapatan"
           value={formatIDR(cash + qris + kantinToday)}
-          sub={`Lapangan ${formatIDR(cash + qris)} - Kantin ${formatIDR(kantinToday)}`}
+          sub={`Lapangan ${formatIDR(cash + qris)} (tunai ${formatIDR(cash)} · QRIS ${formatIDR(qris)}) — Kantin ${formatIDR(kantinToday)}`}
         />
       ) : (
         <div
@@ -261,6 +329,39 @@ export default async function DashboardPage() {
             note={occupancySub}
           />
         </div>
+      </div>
+
+      {/* Next booking + today's unpaid — the two glanceable facts the
+          revenue and occupancy cards don't answer. Both are links into
+          the surface where the follow-up happens (Jadwal for ops,
+          Pembayaran for collecting). */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard
+          icon={Clock}
+          label="Berikutnya"
+          value={
+            nextBooking
+              ? `${String(nextBooking.start_time).slice(0, 5)} — ${nextBooking.courts?.name ?? "Lapangan"}`
+              : "—"
+          }
+          sub={
+            nextBooking
+              ? nextBooking.customer_name
+              : "Tidak ada booking lagi hari ini"
+          }
+          href="/app/jadwal"
+        />
+        <StatCard
+          icon={Receipt}
+          label="Belum lunas hari ini"
+          value={unpaidToday + partialToday}
+          sub={
+            unpaidToday + partialToday === 0
+              ? "Semua booking hari ini sudah lunas"
+              : `${unpaidToday} belum bayar · ${partialToday} DP/an`
+          }
+          href={isOwner ? "/app/laporan/pembayaran" : "/app/jadwal"}
+        />
       </div>
 
       {/* Low stock alert. The stock page is owner-only; staff get the

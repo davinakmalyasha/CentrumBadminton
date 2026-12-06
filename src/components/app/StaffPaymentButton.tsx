@@ -11,7 +11,7 @@ const initial: ActionState = { error: null };
 /**
  * Staff-safe "Catat Bayar" for jadwal/agenda rows.
  *
- * Pegawai never opens /app/pembayaran and never reads the ledger. Opening
+ * Pegawai never opens /app/laporan/pembayaran and never reads the ledger. Opening
  * the form fetches only the single-booking aggregate (price/paid/
  * outstanding) via the staff-safe balance endpoint, then posts via the
  * same staff-safe recordPayment action the owner form uses. Overpayment is

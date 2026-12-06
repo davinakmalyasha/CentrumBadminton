@@ -1,10 +1,29 @@
 import Link from "next/link";
+import { createClient } from "@/lib/proxy/client";
 import { requireOwnerPage } from "@/lib/guard";
-import { BarChart3, ChevronRight, History, Receipt, ShoppingBasket } from "lucide-react";
+import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
+import { addDaysISO, formatIDR, todayISO } from "@/lib/availability";
+import { firstError } from "@/components/app/EmptyState";
+import StatCard from "@/components/app/StatCard";
+import {
+  Banknote,
+  BarChart3,
+  ChevronRight,
+  History,
+  Receipt,
+  ShoppingBasket,
+  Wallet,
+} from "lucide-react";
 
 export const metadata = { title: "Laporan · Centrum Manager" };
 
 const BLOCKS = [
+  {
+    href: "/app/laporan/pembayaran",
+    icon: Wallet,
+    label: "Pembayaran & Tagihan",
+    desc: "DP, pelunasan & tunggakan",
+  },
   {
     href: "/app/laporan/keuangan",
     icon: BarChart3,
@@ -37,6 +56,41 @@ export default async function LaporanHubPage() {
   // reachable directly by URL for any signed-in user.
   await requireOwnerPage();
 
+  // Today's money glance + the outstanding queue. This is the summary the
+  // old standalone Pembayaran menu item opened with; the action surface
+  // (record DP/pelunasan, delete payment) lives in Pembayaran & Tagihan.
+  // If either read fails the strip is skipped rather than showing wrong
+  // zeroes — the blocks below still describe where everything lives.
+  const supabase = await createClient();
+  const today = todayISO();
+  const tomorrow = addDaysISO(today, 1);
+  const windowStart = addDaysISO(today, -60);
+  const [paymentsRes, unpaidRes] = await Promise.all([
+    supabase
+      .from("payments")
+      .select("amount,method")
+      .gte("paid_at", `${today}T00:00:00+07:00`)
+      .lt("paid_at", `${tomorrow}T00:00:00+07:00`),
+    supabase
+      .from("bookings")
+      .select("id")
+      .gte("booking_date", windowStart)
+      .lt("booking_date", tomorrow)
+      .in("status", VISIBLE_ON_SCHEDULE)
+      .in("payment_status", ["unpaid", "partial"])
+      .limit(1000),
+  ]);
+  const readError = firstError(paymentsRes, unpaidRes);
+  const payments = (paymentsRes.data ?? []) as Array<{ amount: number; method: string }>;
+  const cash = payments
+    .filter((p) => p.method === "cash")
+    .reduce((a, b) => a + Number(b.amount), 0);
+  const qris = payments
+    .filter((p) => p.method === "qris")
+    .reduce((a, b) => a + Number(b.amount), 0);
+  const unpaidCount = (unpaidRes.data ?? []).length;
+  const unpaidLabel = unpaidRes.truncated ? "1000+" : String(unpaidCount);
+
   return (
     <div className="space-y-4">
       <div>
@@ -47,6 +101,25 @@ export default async function LaporanHubPage() {
           Omzet, riwayat booking, kantin, dan biaya operasional.
         </p>
       </div>
+
+      {!readError && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <StatCard
+            icon={Banknote}
+            label="Masuk hari ini"
+            value={formatIDR(cash + qris)}
+            sub={`Tunai ${formatIDR(cash)} · QRIS ${formatIDR(qris)} · ${payments.length} transaksi`}
+            href="/app/laporan/pembayaran"
+          />
+          <StatCard
+            icon={Receipt}
+            label="Belum lunas"
+            value={`${unpaidLabel} tagihan`}
+            sub="60 hari terakhir — tap untuk menagih & mencatat DP/pelunasan"
+            href="/app/laporan/pembayaran"
+          />
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         {BLOCKS.map((b) => (

@@ -115,7 +115,7 @@ export default function BookingActions({
         </form>
       )}
       {/* Staff-safe payment: pegawai records from the booking without
-          opening /app/pembayaran or reading the ledger. Owner keeps the
+          opening /app/laporan/pembayaran or reading the ledger. Owner keeps the
           full ledger screen; staff gets only this scoped affordance. */}
       {(status === "pending" ||
         status === "confirmed" ||

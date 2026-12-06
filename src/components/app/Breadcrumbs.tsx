@@ -19,6 +19,7 @@ const ALL: NavItem[] = [...PRIMARY_NAV, ...OWNER_NAV, ...KANTIN_NAV, ...SETTINGS
  * Without this the trail would go blank on e.g. /app/laporan/keuangan.
  */
 const EXTRA: Array<{ href: string; label: string; parentHref: string; parentLabel: string }> = [
+  { href: "/app/laporan/pembayaran", label: "Pembayaran", parentHref: "/app/laporan", parentLabel: "Laporan" },
   { href: "/app/laporan/keuangan", label: "Keuangan", parentHref: "/app/laporan", parentLabel: "Laporan" },
   { href: "/app/laporan/riwayat", label: "Riwayat Booking", parentHref: "/app/laporan", parentLabel: "Laporan" },
   { href: "/app/laporan/kantin", label: "Kantin", parentHref: "/app/laporan", parentLabel: "Laporan" },

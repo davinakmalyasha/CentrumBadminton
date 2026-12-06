@@ -40,7 +40,8 @@ describe("drawerSections", () => {
   it("puts money screens in the owner tier only", () => {
     const owner = hrefs(true);
     expect(owner).toContain("/app/laporan");
-    expect(owner).toContain("/app/pembayaran");
+    // Pembayaran merged into Laporan — no second money menu entry.
+    expect(owner).not.toContain("/app/pembayaran");
     expect(owner).toContain("/app/pengaturan");
     expect(owner).toContain("/app/pelanggan");
   });

@@ -12,7 +12,6 @@ import {
   Settings,
   ShoppingBasket,
   Users,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -59,13 +58,9 @@ export const PRIMARY_NAV: NavItem[] = [
 ];
 
 export const OWNER_NAV: NavItem[] = [
+  // Pembayaran merged into Laporan (Laporan → Pembayaran & Tagihan):
+  // two money entries in the owner tier was one too many.
   { href: "/app/laporan", label: "Laporan", icon: BarChart3, desc: "Omzet & rekap" },
-  {
-    href: "/app/pembayaran",
-    label: "Pembayaran",
-    icon: Wallet,
-    desc: "Tagihan & pelunasan",
-  },
   { href: "/app/blokir", label: "Blokir", icon: Ban, desc: "Tutup slot lapangan" },
 ];
 

@@ -89,6 +89,21 @@ export default function LapanganTerpakai({
         <p className="mt-1.5 text-[11px] leading-snug font-medium text-zinc-500 dark:text-zinc-400">
           {note}
         </p>
+        {percent !== null && (
+          <div
+            role="progressbar"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Okupansi hari ini"
+            className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+          >
+            <div
+              className="h-full rounded-full bg-zinc-900 transition-[width] duration-500 dark:bg-zinc-100"
+              style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Who is on a court right now, and the two things you can do about it. */}

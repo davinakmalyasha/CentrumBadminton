@@ -37,7 +37,7 @@ export default function manifest(): MetadataRoute.Manifest {
       },
       {
         name: "Pembayaran",
-        url: "/app/pembayaran",
+        url: "/app/laporan/pembayaran",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
     ],

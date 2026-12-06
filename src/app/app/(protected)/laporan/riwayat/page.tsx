@@ -51,7 +51,7 @@ function PayBadge({ status }: { status: string }) {
 /**
  * Booking history is read-only now. This page used to embed PaymentForm and
  * DeletePaymentButton, so the same payment could be recorded (or deleted)
- * from two different screens. /app/pembayaran is the canonical cashier
+ * from two different screens. /app/laporan/pembayaran is the canonical cashier
  * screen; this page only links there, prefilled with the booking's date.
  */
 export default async function RiwayatPage() {
@@ -221,7 +221,7 @@ export default async function RiwayatPage() {
 
                   {outstanding > 0 && b.status !== "no_show" && (
                     <Link
-                      href={`/app/pembayaran?date=${b.booking_date}`}
+                      href={`/app/laporan/pembayaran?date=${b.booking_date}`}
                       className="manager-tap mt-2.5 inline-flex min-h-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                     >
                       Catat pembayaran · {formatIDR(outstanding)}
@@ -234,7 +234,7 @@ export default async function RiwayatPage() {
 
           <div className="flex flex-col gap-2">
             <Link
-              href="/app/pembayaran"
+              href="/app/laporan/pembayaran"
               className="manager-tap rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               Buka menu Pembayaran
