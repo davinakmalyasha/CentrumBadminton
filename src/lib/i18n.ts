@@ -30,8 +30,7 @@ const dict = {
         "Lapangan badminton indoor Centrum Badminton Arena — lantai vinyl hijau interlock dengan dua net",
       imageAlt2:
         "Pandangan dari tepi lapangan Centrum Badminton Arena dengan raket dan kok di foreground",
-      imageAlt3:
-        "Pemain sedang bermain badminton di lapangan Centrum Badminton Arena",
+      imageAlt3: "Tampak depan gedung Centrum Arena dari jalan",
       imageAlt4:
         "Pemain sedang bermain di lapangan Centrum Badminton Arena di depan banner venue",
       imageAlt5: "Tampak depan gedung Centrum Arena saat senja",
@@ -113,7 +112,7 @@ const dict = {
         "Indoor badminton courts at Centrum Badminton Arena — green interlock vinyl flooring with two nets",
       imageAlt2:
         "Sideline view at Centrum Badminton Arena with rackets and a shuttlecock in the foreground",
-      imageAlt3: "Players rallying on court at Centrum Badminton Arena",
+      imageAlt3: "Front of the Centrum Arena building from the street",
       imageAlt4:
         "Players on court at Centrum Badminton Arena in front of the venue banner",
       imageAlt5: "Front exterior of the Centrum Arena building at dusk",

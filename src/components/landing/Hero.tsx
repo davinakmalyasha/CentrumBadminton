@@ -122,7 +122,7 @@ export default function Hero({
               slides={[
                 { src: "/images/hero-lapangan.webp", alt: t.hero.imageAlt },
                 { src: "/images/hero-sideline.webp", alt: t.hero.imageAlt2 },
-                { src: "/images/hero-action.webp", alt: t.hero.imageAlt3 },
+                { src: "/images/hero-street.webp", alt: t.hero.imageAlt3 },
                 { src: "/images/hero-main.webp", alt: t.hero.imageAlt4 },
                 { src: "/images/hero-facade.webp", alt: t.hero.imageAlt5 },
               ]}
