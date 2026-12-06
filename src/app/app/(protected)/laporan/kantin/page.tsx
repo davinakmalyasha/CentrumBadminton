@@ -41,7 +41,7 @@ type ItemRow = {
   product_name: string;
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: the month stepper paints instantly. The report card
@@ -56,8 +56,6 @@ export default async function LaporanKantinPage({
 }) {
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : currentMonthKey();
-
-  const supabase = await requireOwnerPage();
 
   return (
     <div className="space-y-4">
@@ -84,7 +82,7 @@ export default async function LaporanKantinPage({
       </div>
 
       <Suspense fallback={<LaporanKantinFallback month={month} />}>
-        <LaporanKantinData supabase={supabase} month={month} />
+        <LaporanKantinData month={month} />
       </Suspense>
     </div>
   );
@@ -148,13 +146,8 @@ function LaporanKantinFallback({ month }: { month: string }) {
   );
 }
 
-async function LaporanKantinData({
-  supabase,
-  month,
-}: {
-  supabase: Supabase;
-  month: string;
-}) {
+async function LaporanKantinData({ month }: { month: string }) {
+  const supabase = await requireOwnerPage();
   const start = monthStart(month);
   const endEx = monthEndExclusive(month);
 

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { requireOwnerPage } from "@/lib/guard";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
 import { addMonths, currentMonthKey } from "@/lib/months";
@@ -36,7 +37,7 @@ type ProfileRow = {
   is_active: boolean;
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 const sectionCls =
   "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
@@ -51,8 +52,11 @@ const sectionTitleCls =
  * hid Courts, Pricing, and Staff all at once).
  */
 export default async function PengaturanPage() {
-  const supabase = await requireOwnerPage();
-
+  // The frame computes next month for the pricing form — a clock read
+  // that is only legal in dynamic rendering. connection() resolves
+  // immediately (no network), so the frame still streams first; the
+  // guard/data islands remain Suspense holes below it.
+  await connection();
   return (
     <div className="space-y-5">
       {/* Courts. This list used to render an empty <ul> with no message
@@ -64,7 +68,7 @@ export default async function PengaturanPage() {
           <Shuttlecock className="h-4 w-4" /> Lapangan
         </h2>
         <Suspense fallback={<CourtRowsFallback />}>
-          <CourtList supabase={supabase} />
+          <CourtList />
         </Suspense>
         <NewCourtForm />
       </section>
@@ -75,7 +79,7 @@ export default async function PengaturanPage() {
           <Wallet className="h-4 w-4" /> Aturan Harga
         </h2>
         <Suspense fallback={<PricingFallback />}>
-          <PricingSection supabase={supabase} />
+          <PricingSection />
         </Suspense>
         <PricingRuleForm nextMonth={addMonths(currentMonthKey(), 1)} />
       </section>
@@ -90,12 +94,12 @@ export default async function PengaturanPage() {
           Nonaktifkan akses kapan pun tanpa menghapus data.
         </p>
         <Suspense fallback={<StaffFallback />}>
-          <StaffSection supabase={supabase} />
+          <StaffSection />
         </Suspense>
       </section>
 
       <Suspense fallback={<MfaFallback />}>
-        <MfaSection supabase={supabase} />
+        <MfaSection />
       </Suspense>
     </div>
   );
@@ -120,7 +124,8 @@ function CourtRowsFallback() {
   );
 }
 
-async function CourtList({ supabase }: { supabase: Supabase }) {
+async function CourtList() {
+  const supabase = await requireOwnerPage();
   const courtsRes = await supabase
     .from("courts")
     .select("id,name,is_active,sort_order")
@@ -174,7 +179,8 @@ function PricingFallback() {
   );
 }
 
-async function PricingSection({ supabase }: { supabase: Supabase }) {
+async function PricingSection() {
+  const supabase = await requireOwnerPage();
   const pricingRes = await supabase
     .from("pricing_rules")
     .select("id,valid_from,open_time,close_time,day_end,price_day,price_evening")
@@ -276,7 +282,8 @@ function StaffFallback() {
   );
 }
 
-async function StaffSection({ supabase }: { supabase: Supabase }) {
+async function StaffSection() {
+  const supabase = await requireOwnerPage();
   const [profilesRes, mfaRes] = await Promise.all([
     supabase
       .from("profiles")
@@ -345,7 +352,8 @@ function MfaFallback() {
 // listMyDevices() scopes to the caller via RLS + explicit profile filter;
 // the previous raw push_subscriptions query worked only because RLS
 // happened to scope it — brittle and easy to regress.
-async function MfaSection({ supabase }: { supabase: Supabase }) {
+async function MfaSection() {
+  const supabase = await requireOwnerPage();
   const mfaRes = await supabase.auth.getMfaStatus().then(
     (status) => ({ status, error: null }),
     (_error: unknown) => ({

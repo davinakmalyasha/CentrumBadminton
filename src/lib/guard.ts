@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/proxy/client";
 
@@ -5,7 +6,11 @@ import { createClient } from "@/lib/proxy/client";
  * Page-level guard for owner-only routes (laporan, pengeluaran, series,
  * blokir, pengaturan). Pegawai / guests are redirected to the dashboard.
  */
-export async function requireOwnerPage() {
+// cache() memoizes per request render pass: layout + page frame + every
+// island share ONE guard RPC instead of one per await site. This is what
+// lets islands own the guard (frame paints first) without multiplying
+// backend round trips.
+export const requireOwnerPage = cache(async function requireOwnerPage() {
   const supabase = await createClient();
   // Single RPC, deliberately: this guard runs before the static frame can
   // stream on every navigation to an owner page, so a preceding getUser()
@@ -17,9 +22,9 @@ export async function requireOwnerPage() {
   const { data } = await supabase.rpc("is_owner");
   if (data !== true) redirect("/app");
   return supabase;
-}
+});
 
-export async function requireStaffPage() {
+export const requireStaffPage = cache(async function requireStaffPage() {
   const supabase = await createClient();
   // is_staff returns true for any authenticated staff (owner or pegawai)
   // via proxy, and false without a valid staff session — one RPC covers
@@ -29,13 +34,15 @@ export async function requireStaffPage() {
     redirect("/app/login");
   }
   return supabase;
-}
+});
 
-export async function getRole(): Promise<"owner" | "pegawai"> {
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("is_owner");
-  return data === true ? "owner" : "pegawai";
-}
+export const getRole = cache(
+  async function getRole(): Promise<"owner" | "pegawai"> {
+    const supabase = await createClient();
+    const { data } = await supabase.rpc("is_owner");
+    return data === true ? "owner" : "pegawai";
+  }
+);
 
 /**
  * Ledger maths shared by the owner payment screen and its tests.

@@ -46,6 +46,13 @@ const nextConfig: NextConfig = {
     // Dev-only: per-request timing breakdown (compile vs data vs render)
     // in DevTools — helps diagnose slow server routes locally.
     requestInsights: true,
+    // Client router cache reuse window. Default staleTime for dynamic
+    // pages is 0, so EVERY navigation — including back-and-forth between
+    // Beranda/Jadwal/Pembayaran seconds apart — refetched the full RSC
+    // payload and redrew the page. 30s makes repeat visits instant from
+    // cache; mutations still invalidate via revalidatePath/server-action
+    // refresh, and date-stepper URLs (?date=) are distinct cache keys.
+    staleTimes: { dynamic: 30, static: 180 },
   },
   async headers() {
     return [

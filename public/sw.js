@@ -1,5 +1,5 @@
 /* Centrum Badminton Arena — minimal hand-rolled service worker */
-const CACHE = "cba-v8";
+const CACHE = "cba-v9";
 // Static offline shell: HTML + its stylesheet, both precached at install
 // (the old /offline route depended on the Tailwind stylesheet, which is
 // exactly what fails to load while offline). Inline <style> cannot be
@@ -64,23 +64,27 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Next.js build chunks: network-first with cache fallback.
-  // (Was cache-first: stale JS survived deploys/restarts and the UI
-  // "regressed" to old bundles. Chunk URLs are content-hashed, so
-  // network-first is always correct — cache is only a fallback.)
+  // Next.js build chunks: cache-first. Chunk URLs are content-hashed
+  // and served immutable, so a cached entry can never be stale — a new
+  // deploy ships new filenames. (Network-first here made every hard
+  // load revalidate each chunk over the network for nothing; the stale
+  // bundles seen historically came from cached HTML, which this worker
+  // never caches for /app navigations.)
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches
-            .open(CACHE)
-            .then((c) => c.put(req, copy))
-            .then(() => trimCache(CACHE, MAX_STATIC_ENTRIES))
-            .catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match(req))
+      caches.match(req).then(
+        (cached) =>
+          cached ||
+          fetch(req).then((res) => {
+            const copy = res.clone();
+            caches
+              .open(CACHE)
+              .then((c) => c.put(req, copy))
+              .then(() => trimCache(CACHE, MAX_STATIC_ENTRIES))
+              .catch(() => {});
+            return res;
+          })
+      )
     );
     return;
   }

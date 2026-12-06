@@ -31,16 +31,14 @@ const STATUS_LABEL: Record<string, string> = {
   ended: "Selesai",
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: heading paints instantly; the create form (needs
  * courts) and the running list arrive in one island under the real
  * "Berjalan" section heading frame.
  */
-export default async function SeriesPage() {
-  const supabase = await requireOwnerPage();
-  const today = todayISO();
+export default function SeriesPage() {
 
   return (
     <div className="space-y-4">
@@ -54,7 +52,7 @@ export default async function SeriesPage() {
       </div>
 
       <Suspense fallback={<SeriesFallback />}>
-        <SeriesData supabase={supabase} today={today} />
+        <SeriesData />
       </Suspense>
     </div>
   );
@@ -92,13 +90,9 @@ function SeriesFallback() {
   );
 }
 
-async function SeriesData({
-  supabase,
-  today,
-}: {
-  supabase: Supabase;
-  today: string;
-}) {
+async function SeriesData() {
+  const supabase = await requireOwnerPage();
+  const today = todayISO();
   const [seriesRes, upcomingRes, courtsRes] = await Promise.all([
     supabase
       .from("recurring_series")

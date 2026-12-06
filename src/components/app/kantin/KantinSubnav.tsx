@@ -1,17 +1,21 @@
+"use client";
+
 import Link from "next/link";
 import { kantinSubnavItems } from "@/components/app/AppNav";
-import { getRole } from "@/lib/guard";
+import { useRole } from "@/components/app/RoleContext";
 
 /**
  * Kantin's own sub-navigation: Kasir · Stok · Produk · Riwayat.
  *
  * Items come from AppNav.KANTIN_NAV so labels and role rules stay in one
  * place. Stok and Produk hit owner-only endpoints; showing those tabs to a
- * pegawai produced a link that redirected straight back. The role is
- * resolved here (or passed by a page that already loaded it) so the tab bar
- * is correct even on pages that do not render it themselves.
+ * pegawai produced a link that redirected straight back. Client component
+ * reading role from context (resolved once by the layout): the tab bar
+ * must never cost a server round trip — pages render it in their static
+ * frame. An explicit isOwner prop still overrides for callers that
+ * already know.
  */
-export default async function KantinSubnav({
+export default function KantinSubnav({
   active,
   isOwner,
 }: {
@@ -19,7 +23,8 @@ export default async function KantinSubnav({
   /** Optional so pages that already know the role avoid a second RPC. */
   isOwner?: boolean;
 }) {
-  const owner = isOwner ?? ((await getRole()) === "owner");
+  const { role } = useRole();
+  const owner = isOwner ?? role === "owner";
   return (
     <nav className="flex gap-1" aria-label="Navigasi kantin">
       {kantinSubnavItems(owner).map((i) => (
