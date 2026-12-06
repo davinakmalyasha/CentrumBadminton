@@ -74,6 +74,18 @@ export async function askAi(
       if (msg.includes("401") || msg.includes("403")) {
         return { error: "Sesi habis — silakan login ulang." };
       }
+      // Quota exhaustion must say so — masking it as "unreachable" sends
+      // the owner debugging their connection when the fix is the tenant's
+      // monthly token quota (raised via admin/clients PATCH).
+      if (msg.toLowerCase().includes("quota")) {
+        return {
+          error:
+            "Kuota AI bulan ini habis. Naikkan monthly_quota_tokens tenant di admin, atau tunggu reset awal bulan.",
+        };
+      }
+      if (msg.toLowerCase().includes("timeout") || msg.includes("504")) {
+        return { error: "Asisten lama merespons — coba lagi sebentar." };
+      }
     }
     // Proxy unreachable (and not an auth problem): honest error, never
     // a canned reply disguised as an LLM answer.
