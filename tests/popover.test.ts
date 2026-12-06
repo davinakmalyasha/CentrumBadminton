@@ -76,6 +76,26 @@ describe("placePanel", () => {
     expect(box.height).toBe(280);
   });
 
+  it("docks to the viewport right edge with alignRight, ignoring the anchor", () => {
+    // The AI trigger is the first of three header icons; anchor alignment
+    // would strand the panel ~100px from the right edge.
+    const box = placePanel(anchor(1400), { width: 1440, height: 900 }, { ...DESKTOP, alignRight: true });
+    expect(box.left + box.width).toBe(1440 - 12);
+    expect(box.top).toBe(68); // still drops below the trigger
+  });
+
+  it("alignRight stays docked on an ultrawide viewport", () => {
+    const box = placePanel(anchor(1576), { width: 1920, height: 1080 }, { ...DESKTOP, alignRight: true });
+    expect(box.left).toBe(1488);
+    expect(box.left + box.width).toBe(1920 - 12);
+  });
+
+  it("alignRight never crosses the left margin on a narrow viewport", () => {
+    const box = placePanel(anchor(288), { width: 300, height: 600 }, { ...DESKTOP, alignRight: true });
+    expect(box.left).toBe(12);
+    expect(box.left + box.width).toBeLessThanOrEqual(300 - 12);
+  });
+
   it("honours custom gap and margin", () => {
     const box = placePanel(anchor(1400, 60), { width: 1440, height: 900 }, {
       maxWidth: 420,

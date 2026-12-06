@@ -43,6 +43,10 @@ function measure(trigger: HTMLElement) {
   return placePanel(rect, { width, height: usableHeight }, {
     maxWidth: isDesktop ? DESKTOP_WIDTH : width,
     maxHeight: isDesktop ? DESKTOP_HEIGHT : usableHeight,
+    // Dock flush to the right edge: the trigger is only the first of the
+    // three header icons, so anchor-alignment stranded the panel towards
+    // the middle of the screen instead of the right position.
+    alignRight: isDesktop,
   });
 }
 

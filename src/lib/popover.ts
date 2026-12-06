@@ -8,6 +8,13 @@ export type PlacePanelOptions = {
   gap?: number;
   margin?: number;
   minHeight?: number;
+  /**
+   * Dock the panel's right edge to the viewport's right margin instead of
+   * aligning it to the anchor's right edge. The AI chat trigger is the
+   * first of three header icons, so anchor-alignment left the panel
+   * floating mid-screen; docked, it hugs the right edge at any width.
+   */
+  alignRight?: boolean;
 };
 
 export function placePanel(
@@ -18,10 +25,12 @@ export function placePanel(
   const { maxWidth, maxHeight, gap = 8, margin = 12, minHeight = 280 } = options;
 
   const width = Math.min(maxWidth, viewport.width - margin * 2);
-  const left = Math.min(
-    Math.max(anchor.right - width, margin),
-    Math.max(viewport.width - width - margin, margin),
-  );
+  const left = options.alignRight
+    ? Math.max(viewport.width - width - margin, margin)
+    : Math.min(
+        Math.max(anchor.right - width, margin),
+        Math.max(viewport.width - width - margin, margin),
+      );
   const top = anchor.bottom + gap;
   const height = Math.max(
     minHeight,
