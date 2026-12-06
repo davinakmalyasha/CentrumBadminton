@@ -1,5 +1,5 @@
-import Image from "next/image";
 import { MessageCircle, Star } from "lucide-react";
+import HeroSlideshow from "@/components/landing/HeroSlideshow";
 import { VENUE, waLink } from "@/lib/constants";
 import { formatIDR, type PricingInfo } from "@/lib/availability";
 import type { Dict } from "@/lib/i18n";
@@ -112,19 +112,19 @@ export default function Hero({
           </div>
         </div>
 
-        {/* Venue photo — from the Google Maps listing, self-hosted as an
-            optimized WebP (1200x900, ~80KB) instead of hotlinking Google's
-            CDN. This is the LCP candidate, hence priority + fetchpriority. */}
+        {/* Venue photos — from the Google Maps listing, self-hosted as
+            optimized WebPs instead of hotlinking Google's CDN. Rotates
+            every ~4.5s (see HeroSlideshow); first slide is the LCP. */}
         <div className="relative mx-auto w-full max-w-md md:max-w-none">
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-sky-brand-200 bg-ice-100 shadow-2xl shadow-navy-800/10">
-            <Image
-              src="/images/hero-lapangan.webp"
-              alt={t.hero.imageAlt}
-              fill
-              priority
-              sizes="(max-width: 768px) 100vw, 560px"
-              className="object-cover"
-            />
+            <HeroSlideshow
+              dotLabel={t.hero.slideshowLabel}
+              slides={[
+                { src: "/images/hero-lapangan.webp", alt: t.hero.imageAlt },
+                { src: "/images/hero-main.webp", alt: t.hero.imageAlt2 },
+                { src: "/images/hero-facade.webp", alt: t.hero.imageAlt3 },
+              ]}
+            >
             <div
               aria-hidden
               className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-navy-900/45 to-transparent"
@@ -161,6 +161,7 @@ export default function Hero({
                 {formatIDR(pricing.priceEvening)}
               </p>
             </div>
+            </HeroSlideshow>
           </div>
         </div>
       </div>

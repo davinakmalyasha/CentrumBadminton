@@ -28,6 +28,10 @@ const dict = {
       visualTag: "Cirebon · Indoor · 2 Lapangan",
       imageAlt:
         "Lapangan badminton indoor Centrum Badminton Arena — lantai vinyl hijau interlock dengan dua net",
+      imageAlt2:
+        "Pemain sedang bermain di lapangan Centrum Badminton Arena di depan banner venue",
+      imageAlt3: "Tampak depan gedung Centrum Arena",
+      slideshowLabel: "Pilih foto venue",
     },
     availability: {
       title: "Jadwal Lapangan",
@@ -103,6 +107,10 @@ const dict = {
       visualTag: "Cirebon · Indoor · 2 Courts",
       imageAlt:
         "Indoor badminton courts at Centrum Badminton Arena — green interlock vinyl flooring with two nets",
+      imageAlt2:
+        "Players on court at Centrum Badminton Arena in front of the venue banner",
+      imageAlt3: "Front exterior of the Centrum Arena building",
+      slideshowLabel: "Choose venue photo",
     },
     availability: {
       title: "Court Schedule",
