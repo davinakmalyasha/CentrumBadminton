@@ -7,12 +7,13 @@ import { createClient } from "@/lib/proxy/client";
  */
 export async function requireOwnerPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect("/app/login");
-  }
+  // Single RPC, deliberately: this guard runs before the static frame can
+  // stream on every navigation to an owner page, so a preceding getUser()
+  // round trip doubled the perceived lag. is_owner is false for pegawai
+  // AND for guests/invalid sessions (the proxy forwards the session
+  // cookie; no cookie never reaches here — src/proxy.ts redirects first,
+  // and an invalid cookie lands on /app where the layout sends it to
+  // login). getRole() below already relies on the same one-RPC shape.
   const { data } = await supabase.rpc("is_owner");
   if (data !== true) redirect("/app");
   return supabase;
@@ -20,14 +21,10 @@ export async function requireOwnerPage() {
 
 export async function requireStaffPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect("/app/login");
-  }
+  // is_staff returns true for any authenticated staff (owner or pegawai)
+  // via proxy, and false without a valid staff session — one RPC covers
+  // both the signed-in and the staff checks (see requireOwnerPage).
   const { data } = await supabase.rpc("is_staff");
-  // is_staff returns true for any authenticated staff (owner or pegawai) via proxy
   if (data !== true) {
     redirect("/app/login");
   }
