@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { MessageCircle, Star } from "lucide-react";
 import { VENUE, waLink } from "@/lib/constants";
 import { formatIDR, type PricingInfo } from "@/lib/availability";
@@ -111,19 +112,33 @@ export default function Hero({
           </div>
         </div>
 
-        {/* Visual placeholder */}
+        {/* Venue photo — from the Google Maps listing, self-hosted as an
+            optimized WebP (1200x900, ~80KB) instead of hotlinking Google's
+            CDN. This is the LCP candidate, hence priority + fetchpriority. */}
         <div className="relative mx-auto w-full max-w-md md:max-w-none">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-sky-brand-200 bg-gradient-to-br from-ice-100 via-white to-sky-brand-200 shadow-2xl shadow-navy-800/10">
-            <div className="absolute inset-0 opacity-[0.35] [background-image:linear-gradient(to_right,#93cdff_1px,transparent_1px),linear-gradient(to_bottom,#93cdff_1px,transparent_1px)] [background-size:44px_44px]" />
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-              <div className="mx-auto mb-4 flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-white shadow-xl ring-4 ring-white">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/centrumLOGO-badge.avif" alt="Centrum Badminton Arena" width={256} height={256} className="h-28 w-28 rounded-full object-cover" />
-              </div>
-              <p className="text-lg font-extrabold tracking-wide text-navy-800">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-sky-brand-200 bg-ice-100 shadow-2xl shadow-navy-800/10">
+            <Image
+              src="/images/hero-lapangan.webp"
+              alt={t.hero.imageAlt}
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 560px"
+              className="object-cover"
+            />
+            <div
+              aria-hidden
+              className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-navy-900/45 to-transparent"
+            />
+            {/* Brand badge, kept small now that the photo is the visual */}
+            <div className="absolute left-4 top-4 h-11 w-11 overflow-hidden rounded-full shadow-lg ring-2 ring-white/80">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/centrumLOGO-badge.avif" alt="" aria-hidden width={256} height={256} className="h-full w-full object-cover" />
+            </div>
+            <div className="absolute inset-x-0 bottom-[4.25rem] text-center">
+              <p className="text-lg font-extrabold tracking-wide text-white drop-shadow-[0_2px_8px_rgba(7,26,51,0.55)]">
                 {VENUE.name}
               </p>
-              <p className="mt-1 text-xs font-medium uppercase tracking-widest text-sky-brand-500">
+              <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-widest text-white/85 drop-shadow-[0_1px_6px_rgba(7,26,51,0.55)]">
                 {t.hero.visualTag}
               </p>
             </div>

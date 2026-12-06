@@ -26,6 +26,8 @@ const dict = {
       openNow: "Buka sekarang",
       closedNow: "Tutup · buka 07.00",
       visualTag: "Cirebon · Indoor · 2 Lapangan",
+      imageAlt:
+        "Lapangan badminton indoor Centrum Badminton Arena — lantai vinyl hijau interlock dengan dua net",
     },
     availability: {
       title: "Jadwal Lapangan",
@@ -99,6 +101,8 @@ const dict = {
       openNow: "Open now",
       closedNow: "Closed · opens 07.00",
       visualTag: "Cirebon · Indoor · 2 Courts",
+      imageAlt:
+        "Indoor badminton courts at Centrum Badminton Arena — green interlock vinyl flooring with two nets",
     },
     availability: {
       title: "Court Schedule",
