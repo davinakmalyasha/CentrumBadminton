@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { requireOwnerPage } from "@/lib/guard";
 import ClosingReportCard from "@/components/app/ClosingReportCard";
@@ -32,9 +33,18 @@ import {
   monthStart,
   formatMonthLabel,
 } from "@/lib/months";
+import { ValueBar } from "@/components/app/PageSkeleton";
 
 export const metadata = { title: "Keuangan · Centrum Manager" };
 
+type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
+/**
+ * Static frame first: month stepper, closing-report card and the quick
+ * Excel links need only the URL's month, so they paint instantly. Every
+ * figure sits in the island below, whose fallback is the same cards with
+ * real labels and skeleton values.
+ */
 export default async function LaporanPage({
   searchParams,
 }: {
@@ -42,18 +52,192 @@ export default async function LaporanPage({
 }) {
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : currentMonthKey();
+  const today = todayISO();
+
+  const supabase = await requireOwnerPage();
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          href={`/app/laporan/keuangan?month=${addMonths(month, -1)}`}
+          aria-label="Bulan sebelumnya"
+          className="manager-tap flex h-9 w-9 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Link>
+        <div className="text-center">
+          <h1 className="text-xl font-black capitalize tracking-tight text-zinc-900 dark:text-zinc-50">
+            {formatMonthLabel(month)}
+          </h1>
+        </div>
+        <Link
+          href={`/app/laporan/keuangan?month=${addMonths(month, 1)}`}
+          aria-label="Bulan berikutnya"
+          className="manager-tap flex h-9 w-9 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+
+      {/* Closing report generator. This page is owner-only. */}
+      <ClosingReportCard />
+
+      {/* Quick Excel — Harian / Bulanan / Tahunan */}
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+          Export Excel — cepat
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/api/reports/export?date=${today}&format=xlsx`}
+            className="manager-tap inline-flex min-h-[40px] items-center rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+          >
+            Harian ({formatDateID(todayISO())})
+          </a>
+          <a
+            href={`/api/reports/export?month=${month}&format=xlsx`}
+            className="manager-tap inline-flex min-h-[40px] items-center rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+          >
+            Bulanan ({formatMonthLabel(month)})
+          </a>
+          <a
+            href={`/api/reports/export?year=${month.slice(0, 4)}&format=xlsx`}
+            className="manager-tap inline-flex min-h-[40px] items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-100"
+          >
+            Tahunan ({month.slice(0, 4)})
+          </a>
+        </div>
+      </div>
+
+      <Suspense fallback={<KeuanganFallback month={month} />}>
+        <KeuanganData supabase={supabase} month={month} today={today} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Summary + section frames with real labels — only figures are bars. */
+function KeuanganFallback({ month }: { month: string }) {
+  return (
+    <div aria-busy="true" className="space-y-5">
+      <span role="status" className="sr-only">
+        Memuat…
+      </span>
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+              Pendapatan kotor
+            </p>
+            <p className="mt-1">
+              <ValueBar className="h-8 w-44" />
+            </p>
+          </div>
+          <div className="flex gap-1.5">
+            <a
+              href={`/api/reports/export?month=${month}`}
+              className="manager-tap inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-300 transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5" /> CSV
+            </a>
+            <a
+              href={`/api/reports/export?month=${month}&format=xlsx`}
+              className="manager-tap inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-white transition hover:bg-emerald-600"
+            >
+              <Download className="h-3.5 w-3.5" /> Excel
+            </a>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+          <div className="rounded-xl bg-zinc-100 dark:bg-zinc-800 py-2">
+            <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">Lapangan</p>
+            <p className="mt-1">
+              <ValueBar className="h-4 w-24" />
+            </p>
+          </div>
+          <div className="rounded-xl bg-red-50 py-2">
+            <p className="text-[10px] font-bold uppercase text-red-400">Beban</p>
+            <p className="mt-1">
+              <ValueBar className="h-4 w-24" />
+            </p>
+          </div>
+        </div>
+        <div className="mt-2 flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-emerald-600">
+            Laba bersih
+          </span>
+          <ValueBar className="h-5 w-32" />
+        </div>
+      </div>
+
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-zinc-900 dark:text-zinc-50">
+            <TrendingUp className="h-4 w-4" /> Okupansi
+          </h2>
+          <ValueBar className="h-4 w-12" />
+        </div>
+        <ul className="space-y-2">
+          {[0, 1].map((i) => (
+            <li key={i}>
+              <div className="mb-0.5 flex justify-between">
+                <ValueBar className="h-3 w-24" />
+                <ValueBar className="h-3 w-28" />
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700" />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-zinc-900 dark:text-zinc-50">
+          <Flame className="h-4 w-4" /> Jam Terpopuler
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {[0, 1, 2].map((i) => (
+            <ValueBar key={i} className="h-7 w-24 rounded-full" />
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-zinc-900 dark:text-zinc-50">
+          <Wallet className="h-4 w-4" /> Pendapatan Harian
+        </h2>
+        <div className="space-y-1">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="flex items-center gap-2">
+              <ValueBar className="h-3 w-6 shrink-0" />
+              <div className="h-3.5 flex-1 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-700" />
+              <ValueBar className="h-3 w-20 shrink-0" />
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+async function KeuanganData({
+  supabase,
+  month,
+  today,
+}: {
+  supabase: Supabase;
+  month: string;
+  today: string;
+}) {
   const start = monthStart(month);
   const endEx = monthEndExclusive(month);
   const nDays = daysInMonth(month);
-  const today = todayISO();
   // A month-start lookup misses a rule that only took effect mid-month
   // (the seeded rule starts today). Use today while the month is current;
   // for past/future months use the last day, which is the latest rule that
   // could have applied during the month.
   const pricingDate =
     today >= start && today < endEx ? today : addDaysISO(endEx, -1);
-
-  const supabase = await requireOwnerPage();
 
   const [pricingForMonth, paymentsRes, bookingsRes, expensesRes, courtsRes] =
     await Promise.all([
@@ -185,15 +369,11 @@ export default async function LaporanPage({
     pricingForMonth
   );
   if (readError) {
-    return (
-      <div className="space-y-5">
-        <DataUnavailable detail={readError} />
-      </div>
-    );
+    return <DataUnavailable detail={readError} />;
   }
 
   return (
-    <div className="space-y-5">
+    <>
       {capped.length > 0 && (
         <p
           role="status"
@@ -203,57 +383,6 @@ export default async function LaporanPage({
           bawah hanya menghitung bagian yang terambil.
         </p>
       )}
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href={`/app/laporan/keuangan?month=${addMonths(month, -1)}`}
-          aria-label="Bulan sebelumnya"
-          className="manager-tap flex h-9 w-9 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Link>
-        <div className="text-center">
-          <h1 className="text-xl font-black capitalize tracking-tight text-zinc-900 dark:text-zinc-50">
-            {formatMonthLabel(month)}
-          </h1>
-        </div>
-        <Link
-          href={`/app/laporan/keuangan?month=${addMonths(month, 1)}`}
-          aria-label="Bulan berikutnya"
-          className="manager-tap flex h-9 w-9 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      {/* Closing report generator. This page is owner-only. */}
-      <ClosingReportCard />
-
-      {/* Quick Excel — Harian / Bulanan / Tahunan */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-          Export Excel — cepat
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={`/api/reports/export?date=${today}&format=xlsx`}
-            className="manager-tap inline-flex min-h-[40px] items-center rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-          >
-            Harian ({formatDateID(todayISO())})
-          </a>
-          <a
-            href={`/api/reports/export?month=${month}&format=xlsx`}
-            className="manager-tap inline-flex min-h-[40px] items-center rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-          >
-            Bulanan ({formatMonthLabel(month)})
-          </a>
-          <a
-            href={`/api/reports/export?year=${month.slice(0, 4)}&format=xlsx`}
-            className="manager-tap inline-flex min-h-[40px] items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-100"
-          >
-            Tahunan ({month.slice(0, 4)})
-          </a>
-        </div>
-      </div>
 
       {/* Summary */}
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
@@ -388,6 +517,6 @@ export default async function LaporanPage({
           ))}
         </div>
       </section>
-    </div>
+    </>
   );
 }

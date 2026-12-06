@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { requireOwnerPage } from "@/lib/guard";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
 import { EditProductRow, NewProductForm } from "@/components/app/kantin/ProductForms";
+import { ValueBar } from "@/components/app/PageSkeleton";
 
 export const metadata = { title: "Kantin · Produk · Centrum Manager" };
 
@@ -17,8 +19,85 @@ type PRow = {
   is_active: boolean;
 };
 
+type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
+/**
+ * Static frame first: heading, subnav and the new-product form are pure UI
+ * (the form posts a server action and needs no reads), so they render
+ * instantly — including on a read failure, where previously the whole page
+ * was replaced by the error. The product list arrives in the island.
+ */
 export default async function KantinProdukPage() {
   const supabase = await requireOwnerPage();
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+          Produk Kantin
+        </h1>
+        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          <Suspense
+            fallback={
+              <>
+                <ValueBar className="h-3 w-20" /> produk · ketuk nama untuk
+                mengubah harga/modal
+              </>
+            }
+          >
+            <ProductCount supabase={supabase} />
+          </Suspense>
+        </p>
+      </div>
+
+      <KantinSubnav active="/app/kantin/produk" isOwner />
+
+      <NewProductForm />
+
+      <Suspense fallback={<ProductListFallback />}>
+        <ProductList supabase={supabase} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Just the count in the subtitle — separate from the list island so the
+ *  subtitle never waits for the full product rows. */
+async function ProductCount({ supabase }: { supabase: Supabase }) {
+  const productsRes = await supabase
+    .from("kantin_products")
+    .select("id")
+    .order("name");
+  const count = (productsRes.data ?? []).length;
+  return (
+    <>
+      {productsRes.truncated ? "1000+" : count} produk · ketuk nama untuk
+      mengubah harga/modal
+    </>
+  );
+}
+
+/** Product row frames — names/prices are the data. */
+function ProductListFallback() {
+  return (
+    <ul className="space-y-2" aria-busy="true">
+      <span role="status" className="sr-only">
+        Memuat…
+      </span>
+      {[0, 1, 2].map((i) => (
+        <li
+          key={i}
+          className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-300 bg-white p-3.5 dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          <ValueBar className="h-4 w-40 max-w-full" />
+          <ValueBar className="h-4 w-20 shrink-0" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function ProductList({ supabase }: { supabase: Supabase }) {
   const productsRes = await supabase
     .from("kantin_products")
     .select("id,name,category,price,cost_price,track_stock,stock,low_stock_threshold,is_active")
@@ -26,6 +105,9 @@ export default async function KantinProdukPage() {
     .order("name");
 
   const readError = firstError(productsRes);
+  if (readError) {
+    return <DataUnavailable detail={readError} />;
+  }
   const capped = productsRes.truncated === true;
   const products = (productsRes.data ?? []) as PRow[];
 
@@ -38,52 +120,33 @@ export default async function KantinProdukPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
-          Produk Kantin
-        </h1>
-        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-          {products.length} produk · ketuk nama untuk mengubah harga/modal
+    <>
+      {capped && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Daftar produk dibatasi oleh server, jadi sebagian produk tidak
+          tampil di sini.
         </p>
-      </div>
-
-      <KantinSubnav active="/app/kantin/produk" isOwner />
-
-      {readError ? (
-        <DataUnavailable detail={readError} />
-      ) : (
-        <>
-          {capped && (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-              Daftar produk dibatasi oleh server, jadi sebagian produk tidak
-              tampil di sini.
-            </p>
-          )}
-
-          <NewProductForm />
-
-          <ul className="space-y-2">
-            {[...grouped.entries()].map(([cat, list]) => (
-              <li key={cat}>
-                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                  {cat}
-                </p>
-                <ul className="space-y-2">
-                  {list.map((p) => (
-                    <EditProductRow key={p.id} product={p} />
-                  ))}
-                </ul>
-              </li>
-            ))}
-            {products.length === 0 && (
-              <li className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
-                Belum ada produk — tambah di form atas.
-              </li>
-            )}
-          </ul>
-        </>
       )}
-    </div>
+
+      <ul className="space-y-2">
+        {[...grouped.entries()].map(([cat, list]) => (
+          <li key={cat}>
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+              {cat}
+            </p>
+            <ul className="space-y-2">
+              {list.map((p) => (
+                <EditProductRow key={p.id} product={p} />
+              ))}
+            </ul>
+          </li>
+        ))}
+        {products.length === 0 && (
+          <li className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+            Belum ada produk — tambah di form atas.
+          </li>
+        )}
+      </ul>
+    </>
   );
 }

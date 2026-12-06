@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   outstandingAmount,
@@ -11,6 +12,7 @@ import type { Booking, PaymentStatus } from "@/lib/types";
 import { Banknote, Check, ChevronLeft, ChevronRight, QrCode, Receipt, User } from "lucide-react";
 import PaymentForm from "@/components/app/PaymentForm";
 import DeletePaymentButton from "@/components/app/DeletePaymentButton";
+import { ValueBar } from "@/components/app/PageSkeleton";
 
 const PAY_BADGE: Record<PaymentStatus, { label: string; dot: string; cls: string }> = {
   unpaid: {
@@ -68,6 +70,14 @@ type PRow = {
   paid_at: string;
 };
 
+type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
+/**
+ * Static frame first: heading + day stepper need only the URL's date.
+ * The ledger (totals, invoices, history) arrives inside the Suspense
+ * island; its fallback is the same dark total card and invoice rows with
+ * real labels and skeleton values.
+ */
 export default async function PembayaranPage({
   searchParams,
 }: {
@@ -78,10 +88,146 @@ export default async function PembayaranPage({
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today;
   const next = addDaysISO(date, 1);
   const windowStart = addDaysISO(date, -60);
+  const dayLabel = new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(`${date}T00:00:00+07:00`));
 
   // /payments is owner-only at the proxy. The nav and breadcrumbs only
   // expose it to owners; this guard is the real boundary.
   const supabase = await requireOwnerPage();
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+          Pembayaran
+        </h1>
+        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          Catat DP dan pelunasan, lalu cocokkan kas harian.
+        </p>
+      </div>
+
+      {/* Day stepper. `?date=` lets the history page deep-link to the
+          invoice date it was looking at. */}
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          href={`/app/laporan/pembayaran?date=${addDaysISO(date, -1)}`}
+          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+          aria-label="Hari sebelumnya"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Link>
+        <div className="text-center">
+          <p className="text-sm font-black capitalize tracking-tight text-zinc-900 dark:text-zinc-50">
+            {dayLabel}
+          </p>
+          {date === today && (
+            <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Hari ini
+            </p>
+          )}
+        </div>
+        <Link
+          href={`/app/laporan/pembayaran?date=${addDaysISO(date, 1)}`}
+          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+          aria-label="Hari berikutnya"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+
+      <Suspense
+        fallback={
+          <PembayaranFallback
+            totalLabel={date === today ? "Total masuk hari ini" : `Total masuk ${dayLabel}`}
+          />
+        }
+      >
+        <PembayaranData
+          supabase={supabase}
+          date={date}
+          today={today}
+          next={next}
+          windowStart={windowStart}
+          dayLabel={dayLabel}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Dark total card + invoice rows: real labels, skeleton values. */
+function PembayaranFallback({ totalLabel }: { totalLabel: string }) {
+  return (
+    <div aria-busy="true" className="space-y-5">
+      <span role="status" className="sr-only">
+        Memuat…
+      </span>
+      <div className="rounded-2xl border border-zinc-900 bg-zinc-900 p-4 text-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+          {totalLabel}
+        </p>
+        <p className="mt-1">
+          <ValueBar tone="dark" className="h-9 w-44" />
+        </p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-zinc-300">
+          <span className="flex items-center gap-1">
+            <Banknote className="h-3.5 w-3.5" /> Cash <ValueBar tone="dark" className="h-3.5 w-16" />
+          </span>
+          <span className="flex items-center gap-1">
+            <QrCode className="h-3.5 w-3.5" /> QRIS <ValueBar tone="dark" className="h-3.5 w-16" />
+          </span>
+          <span className="ml-auto flex items-center gap-1">
+            <Receipt className="h-3.5 w-3.5" /> <ValueBar tone="dark" className="h-3.5 w-20" />
+          </span>
+        </div>
+      </div>
+
+      <section>
+        <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Tagihan Booking
+        </h2>
+        <ul className="space-y-2.5">
+          {[0, 1].map((i) => (
+            <li
+              key={i}
+              className="rounded-2xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <ValueBar className="h-4 w-40 max-w-full" />
+                  <p className="mt-1.5">
+                    <ValueBar className="h-3 w-52 max-w-full" />
+                  </p>
+                </div>
+                <ValueBar className="h-5 w-16 shrink-0 rounded-full" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+async function PembayaranData({
+  supabase,
+  date,
+  today,
+  next,
+  windowStart,
+  dayLabel,
+}: {
+  supabase: Supabase;
+  date: string;
+  today: string;
+  next: string;
+  windowStart: string;
+  dayLabel: string;
+}) {
   const [bookingsRes, paymentsRes, unpaidRes, windowPaymentsRes] = await Promise.all([
     supabase
       .from("bookings")
@@ -155,12 +301,6 @@ export default async function PembayaranPage({
   );
 
   const bookingById = new Map(bookings.map((b) => [b.id, b]));
-  const dayLabel = new Intl.DateTimeFormat("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-    timeZone: "Asia/Jakarta",
-  }).format(new Date(`${date}T00:00:00+07:00`));
 
   // One row renderer, shared by today's list and the outstanding list.
   const renderBooking = (b: BRow, showDate: boolean) => {
@@ -233,113 +373,73 @@ export default async function PembayaranPage({
     );
   };
 
+  if (readError) {
+    return <DataUnavailable detail={readError} />;
+  }
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
-          Pembayaran
-        </h1>
-        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-          Catat DP dan pelunasan, lalu cocokkan kas harian.
+    <>
+      {capped.length > 0 && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          Data dibatasi oleh server ({capped.join(" & ")}). Angka di bawah
+          bisa kurang dari total sebenarnya — cek ulang sebelum menutup kas.
         </p>
-      </div>
-
-      {/* Day stepper. `?date=` lets the history page deep-link to the
-          invoice date it was looking at. */}
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href={`/app/laporan/pembayaran?date=${addDaysISO(date, -1)}`}
-          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          aria-label="Hari sebelumnya"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Link>
-        <div className="text-center">
-          <p className="text-sm font-black capitalize tracking-tight text-zinc-900 dark:text-zinc-50">
-            {dayLabel}
-          </p>
-          {date === today && (
-            <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-              Hari ini
-            </p>
-          )}
-        </div>
-        <Link
-          href={`/app/laporan/pembayaran?date=${addDaysISO(date, 1)}`}
-          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          aria-label="Hari berikutnya"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      {readError ? (
-        <DataUnavailable detail={readError} />
-      ) : (
-        <>
-          {capped.length > 0 && (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-              Data dibatasi oleh server ({capped.join(" & ")}). Angka di bawah
-              bisa kurang dari total sebenarnya — cek ulang sebelum menutup kas.
-            </p>
-          )}
-
-          {/* Daily close summary */}
-          <div className="rounded-2xl border border-zinc-900 bg-zinc-900 p-4 text-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
-              {date === today ? "Total masuk hari ini" : `Total masuk ${dayLabel}`}
-            </p>
-            <p className="mt-1 text-3xl font-black tracking-tight text-white">
-              {formatIDR(cash + qris)}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-zinc-300">
-              <span className="flex items-center gap-1">
-                <Banknote className="h-3.5 w-3.5" /> Cash {formatIDR(cash)}
-              </span>
-              <span className="flex items-center gap-1">
-                <QrCode className="h-3.5 w-3.5" /> QRIS {formatIDR(qris)}
-              </span>
-              <span className="ml-auto flex items-center gap-1">
-                <Receipt className="h-3.5 w-3.5" /> {payments.length} transaksi
-              </span>
-            </div>
-          </div>
-
-          {/* Older invoices still owed — the "Catat pembayaran" the nav
-              promised. Reachable regardless of which day is selected. */}
-          {outstandingOnly.length > 0 ? (
-            <section>
-              <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                Belum lunas ({outstandingOnly.length})
-              </h2>
-              <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                Tagihan dari 60 hari terakhir yang masih kurang. Pilih tanggal
-                lain di atas untuk melihat semuanya.
-              </p>
-              <ul className="space-y-2.5">{outstandingOnly.map((b) => renderBooking(b, true))}</ul>
-            </section>
-          ) : null}
-
-          {/* Today's bookings */}
-          <section>
-            <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              Tagihan Booking
-            </h2>
-            {bookings.length === 0 ? (
-              <EmptyState
-                title="Tidak ada booking pada tanggal ini"
-                body="Pilih tanggal lain memakai tombol panah, atau catat booking baru dulu."
-                action={{ href: "/app/booking/baru", label: "Catat booking" }}
-              />
-            ) : (
-              <ul className="space-y-2.5">{bookings.map((b) => renderBooking(b, false))}</ul>
-            )}
-          </section>
-        </>
       )}
 
+      {/* Daily close summary */}
+      <div className="rounded-2xl border border-zinc-900 bg-zinc-900 p-4 text-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+          {date === today ? "Total masuk hari ini" : `Total masuk ${dayLabel}`}
+        </p>
+        <p className="mt-1 text-3xl font-black tracking-tight text-white">
+          {formatIDR(cash + qris)}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-zinc-300">
+          <span className="flex items-center gap-1">
+            <Banknote className="h-3.5 w-3.5" /> Cash {formatIDR(cash)}
+          </span>
+          <span className="flex items-center gap-1">
+            <QrCode className="h-3.5 w-3.5" /> QRIS {formatIDR(qris)}
+          </span>
+          <span className="ml-auto flex items-center gap-1">
+            <Receipt className="h-3.5 w-3.5" /> {payments.length} transaksi
+          </span>
+        </div>
+      </div>
+
+      {/* Older invoices still owed — the "Catat pembayaran" the nav
+          promised. Reachable regardless of which day is selected. */}
+      {outstandingOnly.length > 0 ? (
+        <section>
+          <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            Belum lunas ({outstandingOnly.length})
+          </h2>
+          <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+            Tagihan dari 60 hari terakhir yang masih kurang. Pilih tanggal
+            lain di atas untuk melihat semuanya.
+          </p>
+          <ul className="space-y-2.5">{outstandingOnly.map((b) => renderBooking(b, true))}</ul>
+        </section>
+      ) : null}
+
+      {/* Today's bookings */}
+      <section>
+        <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Tagihan Booking
+        </h2>
+        {bookings.length === 0 ? (
+          <EmptyState
+            title="Tidak ada booking pada tanggal ini"
+            body="Pilih tanggal lain memakai tombol panah, atau catat booking baru dulu."
+            action={{ href: "/app/booking/baru", label: "Catat booking" }}
+          />
+        ) : (
+          <ul className="space-y-2.5">{bookings.map((b) => renderBooking(b, false))}</ul>
+        )}
+      </section>
+
       {/* All transactions today */}
-      {!readError && payments.length > 0 && (
+      {payments.length > 0 && (
         <section>
           <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
             Riwayat Transaksi
@@ -372,6 +472,6 @@ export default async function PembayaranPage({
           </ul>
         </section>
       )}
-    </div>
+    </>
   );
 }

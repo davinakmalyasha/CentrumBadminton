@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /**
  * Page-content skeletons for the manager.
  *
@@ -19,10 +21,56 @@ export type PageSkeletonVariant =
   | "chat";
 
 const block = "rounded-lg bg-zinc-200/80 motion-safe:animate-pulse dark:bg-zinc-800";
+
+/**
+ * A single data value's placeholder — a number or a line of text — for
+ * in-page Suspense fallbacks. The frame around it (card, real label, icon)
+ * is the actual UI rendered by the page, so only the value itself pulses:
+ * headings and labels are never skeletonized.
+ */
+export function ValueBar({
+  className = "h-5 w-24",
+  tone = "light",
+}: {
+  className?: string;
+  /** "dark" = the bar sits on a dark surface (zinc-800/900 cards). */
+  tone?: "light" | "dark";
+}) {
+  const bg =
+    tone === "dark"
+      ? "bg-zinc-700"
+      : "bg-zinc-200/80 dark:bg-zinc-800";
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block rounded-md align-middle motion-safe:animate-pulse ${bg} ${className}`}
+    />
+  );
+}
 const card =
   "rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900";
 
-function TitleRow() {
+/**
+ * Route heading area. When the loading file passes the page's real
+ * heading/subtitle JSX, it renders verbatim — headings are static UI, so
+ * only values below skeletonize. Without props (dynamic headings we
+ * cannot know without the URL), grey bars stand in.
+ */
+function TitleRow({
+  title,
+  subtitle,
+}: {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+}) {
+  if (title || subtitle) {
+    return (
+      <div className="space-y-2">
+        {title}
+        {subtitle}
+      </div>
+    );
+  }
   return (
     <div className="space-y-2" aria-hidden="true">
       <div className={`${block} h-6 w-44 max-w-full`} />
@@ -31,10 +79,12 @@ function TitleRow() {
   );
 }
 
-function DashboardSkeleton() {
+type TitleProps = { title?: ReactNode; subtitle?: ReactNode };
+
+function DashboardSkeleton({ title, subtitle }: TitleProps) {
   return (
     <div className="space-y-5" aria-hidden="true">
-      <TitleRow />
+      <TitleRow title={title} subtitle={subtitle} />
       {/* Pendapatan hero card */}
       <div className={`${card} space-y-3 p-4 sm:p-5`}>
         <div className={`${block} h-3.5 w-28`} />
@@ -74,10 +124,10 @@ function DashboardSkeleton() {
   );
 }
 
-function TimelineSkeleton() {
+function TimelineSkeleton({ title, subtitle }: TitleProps) {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <TitleRow />
+      <TitleRow title={title} subtitle={subtitle} />
       {/* Date stepper + legend */}
       <div className="flex flex-wrap items-center gap-2">
         <div className={`${block} h-9 w-9 rounded-xl`} />
@@ -108,10 +158,10 @@ function TimelineSkeleton() {
   );
 }
 
-function ListSkeleton() {
+function ListSkeleton({ title, subtitle }: TitleProps) {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <TitleRow />
+      <TitleRow title={title} subtitle={subtitle} />
       <div className={`${block} h-11 w-full rounded-xl`} />
       <div className="space-y-2.5">
         {[0, 1, 2, 3, 4].map((i) => (
@@ -129,10 +179,10 @@ function ListSkeleton() {
   );
 }
 
-function GridSkeleton() {
+function GridSkeleton({ title, subtitle }: TitleProps) {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <TitleRow />
+      <TitleRow title={title} subtitle={subtitle} />
       <div className="flex gap-2">
         {[0, 1, 2].map((i) => (
           <div key={i} className={`${block} h-9 w-24 rounded-xl`} />
@@ -152,10 +202,10 @@ function GridSkeleton() {
   );
 }
 
-function StatsSkeleton() {
+function StatsSkeleton({ title, subtitle }: TitleProps) {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <TitleRow />
+      <TitleRow title={title} subtitle={subtitle} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={`${card} space-y-3 p-4`}>
@@ -178,10 +228,10 @@ function StatsSkeleton() {
   );
 }
 
-function FormSkeleton() {
+function FormSkeleton({ title, subtitle }: TitleProps) {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <TitleRow />
+      <TitleRow title={title} subtitle={subtitle} />
       <div className={`${card} space-y-5 p-4 sm:p-5`}>
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="space-y-2">
@@ -219,20 +269,24 @@ function ChatSkeleton() {
 
 export default function PageSkeleton({
   variant = "list",
+  title,
+  subtitle,
 }: {
   variant?: PageSkeletonVariant;
+  title?: ReactNode;
+  subtitle?: ReactNode;
 }) {
   return (
     <div aria-busy="true">
       <span role="status" className="sr-only">
         Memuat…
       </span>
-      {variant === "dashboard" && <DashboardSkeleton />}
-      {variant === "timeline" && <TimelineSkeleton />}
-      {variant === "list" && <ListSkeleton />}
-      {variant === "form" && <FormSkeleton />}
-      {variant === "stats" && <StatsSkeleton />}
-      {variant === "grid" && <GridSkeleton />}
+      {variant === "dashboard" && <DashboardSkeleton title={title} subtitle={subtitle} />}
+      {variant === "timeline" && <TimelineSkeleton title={title} subtitle={subtitle} />}
+      {variant === "list" && <ListSkeleton title={title} subtitle={subtitle} />}
+      {variant === "form" && <FormSkeleton title={title} subtitle={subtitle} />}
+      {variant === "stats" && <StatsSkeleton title={title} subtitle={subtitle} />}
+      {variant === "grid" && <GridSkeleton title={title} subtitle={subtitle} />}
       {variant === "chat" && <ChatSkeleton />}
     </div>
   );
