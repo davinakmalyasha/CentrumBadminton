@@ -1,3 +1,9 @@
+// Authenticated manager subtree is fully dynamic by design (per-user
+// session + live data on every page): under Cache Components this opts
+// the segment out of shell prerendering (blocking route) while the
+// public landing keeps its PPR static shell.
+export const instant = false;
+
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/proxy/client";
 import AppShell from "@/components/app/AppShell";

@@ -8,12 +8,14 @@ export interface RatingData {
 }
 
 /**
- * Fetches the venue's Google rating server-side, cached for 5 minutes
- * (near-realtime without burning a billable Places API call per visit).
+ * Fetches the venue's Google rating server-side. Cached cross-deployment
+ * ('use cache: remote', default 5-minute expiry — near-realtime without
+ * burning a billable Places API call per visit or per deploy).
  * Falls back to the last-known constant when no API key is configured
  * or the API fails — the badge never breaks.
  */
 export async function getGoogleRating(): Promise<RatingData> {
+  "use cache: remote";
   const key = process.env.GOOGLE_PLACES_API_KEY;
   const placeId = process.env.GOOGLE_PLACE_ID;
 
@@ -24,7 +26,7 @@ export async function getGoogleRating(): Promise<RatingData> {
   try {
     const res = await fetch(
       `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=rating,user_ratings_total&key=${encodeURIComponent(key)}`,
-      { next: { revalidate: 300 }, signal: AbortSignal.timeout(5_000) }
+      { signal: AbortSignal.timeout(5_000) }
     );
     const json = (await res.json()) as {
       status?: string;

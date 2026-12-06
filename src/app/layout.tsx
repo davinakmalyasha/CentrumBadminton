@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import PwaRegister from "@/components/PwaRegister";
-import { getLang } from "@/lib/lang-server";
+import LangSync from "@/components/LangSync";
 import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
@@ -60,21 +60,19 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // Keep <html lang> in sync with the language cookie so screen readers and
-  // translation tools announce the active language correctly.
-  const lang = await getLang();
+  // Static lang="id": reading the language cookie here (server-side)
+  // would block every route's PPR shell. LangSync corrects the
+  // attribute from the cookie on hydration for EN users.
   return (
-    <html
-      lang={lang}
-      className={`${geistSans.variable} h-full antialiased`}
-    >
+    <html lang="id" className={`${geistSans.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <PwaRegister />
+        <LangSync />
         {children}
       </body>
     </html>

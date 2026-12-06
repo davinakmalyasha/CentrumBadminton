@@ -3,7 +3,8 @@ import { PROXY_URL, TENANT_ID } from "@/lib/env";
 
 const PROXY_TIMEOUT_MS = 3_000;
 
-export const dynamic = "force-dynamic";
+// No route segment config: under Cache Components the no-store proxy
+// fetch below already makes this handler dynamic per request.
 
 /**
  * GET /api/health — deployment health for uptime checks and debugging.

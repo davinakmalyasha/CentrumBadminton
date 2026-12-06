@@ -1,3 +1,8 @@
+// Blocking route under Cache Components: the root layout reads the
+// language cookie, which is dynamic data with no Suspense hole on the
+// 404 boundary.
+export const instant = false;
+
 import Link from "next/link";
 import { Home } from "lucide-react";
 import Shuttlecock from "@/components/icons/Shuttlecock";

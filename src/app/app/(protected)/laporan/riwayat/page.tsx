@@ -1,4 +1,7 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
+import PageSkeleton from "@/components/app/PageSkeleton";
 import { requireOwnerPage } from "@/lib/guard";
 import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
@@ -12,6 +15,11 @@ import {
 } from "@/lib/availability";
 
 export const metadata = { title: "Riwayat Booking · Centrum Manager" };
+
+// Blocking route under Cache Components: the content reads the current
+// WIB date; the Suspense wrapper below keeps the shell static while the
+// data hole resolves per request.
+export const instant = false;
 
 const WIB = "Asia/Jakarta";
 
@@ -54,7 +62,16 @@ function PayBadge({ status }: { status: string }) {
  * from two different screens. /app/laporan/pembayaran is the canonical cashier
  * screen; this page only links there, prefilled with the booking's date.
  */
-export default async function RiwayatPage() {
+export default function RiwayatPage() {
+  return (
+    <Suspense fallback={<PageSkeleton variant="list" />}>
+      <RiwayatContent />
+    </Suspense>
+  );
+}
+
+async function RiwayatContent() {
+  await connection();
   const today = todayISO();
   const from = addDaysISO(today, -30);
 

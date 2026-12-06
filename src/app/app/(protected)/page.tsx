@@ -267,6 +267,7 @@ export default async function DashboardPage() {
         </Link>
         <Link
           href="/app/jadwal"
+          prefetch="navigation"
           className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
         >
           <CalendarDays className="h-4 w-4" aria-hidden="true" />
@@ -274,6 +275,7 @@ export default async function DashboardPage() {
         </Link>
         <Link
           href="/app/kantin"
+          prefetch="navigation"
           className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
         >
           <ShoppingBasket className="h-4 w-4" aria-hidden="true" />

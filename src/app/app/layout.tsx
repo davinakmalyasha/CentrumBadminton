@@ -1,22 +1,48 @@
-// The /app section talks to the proxy (cookies + fetch in server
-// actions) — it must render dynamically, never be statically
-// prerendered at build time.
-export const dynamic = "force-dynamic";
-
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { headers } from "next/headers";
 import ThemeProvider from "@/components/app/ThemeProvider";
+import Shuttlecock from "@/components/icons/Shuttlecock";
 
 export const metadata: Metadata = {
   title: "Centrum Manager",
   robots: { index: false, follow: false },
 };
 
-export default async function AppLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+/**
+ * PPR (cacheComponents): this layout is a static shell; the nonce read
+ * (headers()) sits inside AppLayoutContent's Suspense hole, so the shell
+ * can be served instantly while the per-request CSP nonce resolves.
+ * Auth/data still run per-request inside the hole — nothing about the
+ * /app section is prerendered with user data.
+ */
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div
+          className="flex min-h-svh items-center justify-center bg-zinc-100 dark:bg-zinc-950"
+          aria-busy="true"
+        >
+          <span role="status" className="sr-only">
+            Memuat…
+          </span>
+          <Shuttlecock
+            aria-hidden="true"
+            className="h-10 w-10 text-zinc-400 motion-safe:animate-bounce dark:text-zinc-500"
+            strokeWidth={1.5}
+          />
+        </div>
+      }
+    >
+      <AppLayoutContent>{children}</AppLayoutContent>
+    </Suspense>
+  );
+}
+
+async function AppLayoutContent({ children }: { children: React.ReactNode }) {
+  await connection();
   // CSP is generated per request in src/proxy.ts. Our pre-paint theme
   // script is inline, so it needs the same nonce as Next's own scripts.
   const nonce = (await headers()).get("x-nonce") ?? undefined;

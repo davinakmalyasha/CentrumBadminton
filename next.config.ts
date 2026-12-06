@@ -40,6 +40,13 @@ const privateHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  cacheComponents: true,
+  partialPrefetching: true,
+  experimental: {
+    // Dev-only: per-request timing breakdown (compile vs data vs render)
+    // in DevTools — helps diagnose slow server routes locally.
+    requestInsights: true,
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
