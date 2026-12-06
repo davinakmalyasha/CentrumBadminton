@@ -11,9 +11,14 @@ const isProduction = process.env.NODE_ENV === "production";
 const isDevelopment = process.env.NODE_ENV === "development";
 
 /**
- * Per-request nonce so the CSP can drop 'unsafe-inline' from script-src.
- * Every page that uses this policy is dynamically rendered (landing + app),
- * which is what lets Next.js attach the nonce to its own scripts.
+ * Per-request nonce for style-src (see below). script-src deliberately does
+ * NOT use the nonce/'strict-dynamic' combo: with Cache Components the page
+ * shell is prerendered, so framework chunk <script src> tags are emitted
+ * without a nonce (and cached HTML carries a stale one). 'strict-dynamic'
+ * ignores 'self', so it blocked every chunk — server-rendered pages looked
+ * fine but hydration was dead prod-wide (chat dock, theme toggle, landing
+ * widget). 'self' still blocks third-party scripts; 'unsafe-inline' is the
+ * price of a cached shell, and the nonce machinery stays for style-src.
  *
  * style-src keeps 'unsafe-inline' because the app uses a handful of inline
  * style attributes (progress widths, timeline heights). Those are governed
@@ -32,9 +37,7 @@ function contentSecurityPolicy(nonce: string): string {
 
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${
-      isDevelopment ? " 'unsafe-eval'" : ""
-    }`,
+    `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
     // <style> elements require the nonce; dynamic style attributes
     // (progress widths, timeline heights) are explicitly allowed by
     // style-src-attr instead of opening all of style-src.
