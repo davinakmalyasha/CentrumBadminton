@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   BarChart3,
@@ -23,21 +23,30 @@ import { useRole } from "@/components/app/RoleContext";
  * clock reads there as unstable values), and the server-rendered shell
  * keeps the static "Hari Ini" text so the frame is never blocked on it.
  */
-export function TodayHeading() {
-  const [label, setLabel] = useState("");
-  useEffect(() => {
+let cachedTodayLabel: string | null = null;
+function todayWibLabel(): string {
+  if (cachedTodayLabel === null) {
     const iso = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Jakarta",
     }).format(new Date());
-    setLabel(
-      new Intl.DateTimeFormat("id-ID", {
-        weekday: "long",
-        day: "numeric",
-        month: "short",
-        timeZone: "Asia/Jakarta",
-      }).format(new Date(`${iso}T00:00:00+07:00`))
-    );
-  }, []);
+    cachedTodayLabel = new Intl.DateTimeFormat("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+      timeZone: "Asia/Jakarta",
+    }).format(new Date(`${iso}T00:00:00+07:00`));
+  }
+  return cachedTodayLabel;
+}
+
+export function TodayHeading() {
+  // Server snapshot is "" (no clock read during prerender); the client
+  // snapshot computes the WIB label once and caches it for the session.
+  const label = useSyncExternalStore(
+    () => () => {},
+    todayWibLabel,
+    () => ""
+  );
   return (
     <h1 className="flex flex-wrap items-baseline gap-2 text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50">
       Hari Ini{" "}
