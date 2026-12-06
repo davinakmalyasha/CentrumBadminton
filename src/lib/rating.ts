@@ -8,7 +8,8 @@ export interface RatingData {
 }
 
 /**
- * Fetches the venue's Google rating server-side, cached for 24h.
+ * Fetches the venue's Google rating server-side, cached for 5 minutes
+ * (near-realtime without burning a billable Places API call per visit).
  * Falls back to the last-known constant when no API key is configured
  * or the API fails — the badge never breaks.
  */
@@ -23,7 +24,7 @@ export async function getGoogleRating(): Promise<RatingData> {
   try {
     const res = await fetch(
       `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=rating,user_ratings_total&key=${encodeURIComponent(key)}`,
-      { next: { revalidate: 86_400 }, signal: AbortSignal.timeout(5_000) }
+      { next: { revalidate: 300 }, signal: AbortSignal.timeout(5_000) }
     );
     const json = (await res.json()) as {
       status?: string;

@@ -3,12 +3,12 @@
 import Image from "next/image";
 import { useEffect, useState, type ReactNode } from "react";
 
-const ROTATE_MS = 4500;
+const ROTATE_MS = 2000;
 
 export type HeroSlide = { src: string; alt: string };
 
 /**
- * Auto-rotating hero photos (crossfade, ~4.5s per slide).
+ * Auto-rotating hero photos (crossfade, ~2s per slide).
  *
  * - First slide is the LCP candidate: `priority` (fetchpriority=high).
  *   Later slides load at low priority so they never compete with LCP,

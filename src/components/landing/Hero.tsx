@@ -114,15 +114,17 @@ export default function Hero({
 
         {/* Venue photos — from the Google Maps listing, self-hosted as
             optimized WebPs instead of hotlinking Google's CDN. Rotates
-            every ~4.5s (see HeroSlideshow); first slide is the LCP. */}
+            every ~2s (see HeroSlideshow); first slide is the LCP. */}
         <div className="relative mx-auto w-full max-w-md md:max-w-none">
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-sky-brand-200 bg-ice-100 shadow-2xl shadow-navy-800/10">
             <HeroSlideshow
               dotLabel={t.hero.slideshowLabel}
               slides={[
                 { src: "/images/hero-lapangan.webp", alt: t.hero.imageAlt },
-                { src: "/images/hero-main.webp", alt: t.hero.imageAlt2 },
-                { src: "/images/hero-facade.webp", alt: t.hero.imageAlt3 },
+                { src: "/images/hero-sideline.webp", alt: t.hero.imageAlt2 },
+                { src: "/images/hero-action.webp", alt: t.hero.imageAlt3 },
+                { src: "/images/hero-main.webp", alt: t.hero.imageAlt4 },
+                { src: "/images/hero-facade.webp", alt: t.hero.imageAlt5 },
               ]}
             >
             <div

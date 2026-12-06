@@ -263,7 +263,7 @@ export default function AvailabilityBoard({
             {t.availability.legendAvailable}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-md bg-navy-800/15" />
+            <span className="h-3 w-3 rounded-md border border-red-600 bg-red-500" />
             {t.availability.legendBooked}
           </span>
           <span className="flex items-center gap-1.5">
@@ -339,7 +339,7 @@ export default function AvailabilityBoard({
                           ? "border-emerald-200 bg-emerald-50 text-navy-800 hover:border-emerald-400 hover:bg-emerald-100 cursor-pointer"
                           : "border-amber-200 bg-amber-50 text-navy-800 hover:border-amber-400 hover:bg-amber-100 cursor-pointer";
                     } else if (s.status === "booked") {
-                      cls = "border-transparent bg-navy-800/10 text-navy-800/40 line-through cursor-not-allowed";
+                      cls = "border border-red-300 bg-red-100 text-red-700 line-through cursor-not-allowed";
                     } else if (s.status === "past") {
                       cls = "border-transparent bg-neutral-100 text-neutral-400 cursor-default";
                     } else {
