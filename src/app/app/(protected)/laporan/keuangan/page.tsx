@@ -37,7 +37,7 @@ import { ValueBar } from "@/components/app/PageSkeleton";
 
 export const metadata = { title: "Keuangan · Centrum Manager" };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: month stepper, closing-report card and the quick
@@ -53,8 +53,6 @@ export default async function LaporanPage({
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : currentMonthKey();
   const today = todayISO();
-
-  const supabase = await requireOwnerPage();
 
   return (
     <div className="space-y-5">
@@ -111,7 +109,7 @@ export default async function LaporanPage({
       </div>
 
       <Suspense fallback={<KeuanganFallback month={month} />}>
-        <KeuanganData supabase={supabase} month={month} today={today} />
+        <KeuanganData month={month} today={today} />
       </Suspense>
     </div>
   );
@@ -221,14 +219,13 @@ function KeuanganFallback({ month }: { month: string }) {
 }
 
 async function KeuanganData({
-  supabase,
   month,
   today,
 }: {
-  supabase: Supabase;
   month: string;
   today: string;
 }) {
+  const supabase = await requireOwnerPage();
   const start = monthStart(month);
   const endEx = monthEndExclusive(month);
   const nDays = daysInMonth(month);

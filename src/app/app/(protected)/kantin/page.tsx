@@ -13,8 +13,7 @@ export const metadata = { title: "Kantin · Centrum Manager" };
  * RPC); the catalogue + today's bookings arrive in the Suspense island,
  * whose fallback is the POS tile grid with skeleton tiles.
  */
-export default async function KantinPage() {
-  const isOwner = (await getRole()) === "owner";
+export default function KantinPage() {
 
   return (
     <div className="space-y-4">
@@ -28,10 +27,10 @@ export default async function KantinPage() {
         </p>
       </div>
 
-      <KantinSubnav active="/app/kantin" isOwner={isOwner} />
+      <KantinSubnav active="/app/kantin" />
 
       <Suspense fallback={<PosFallback />}>
-        <KantinData isOwner={isOwner} />
+        <KantinData />
       </Suspense>
     </div>
   );
@@ -62,7 +61,8 @@ function PosFallback() {
   );
 }
 
-async function KantinData({ isOwner }: { isOwner: boolean }) {
+async function KantinData() {
+  const isOwner = (await getRole()) === "owner";
   const supabase = await createClient();
 
   const today = new Intl.DateTimeFormat("en-CA", {

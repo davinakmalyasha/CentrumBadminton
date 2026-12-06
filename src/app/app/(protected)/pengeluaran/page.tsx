@@ -19,7 +19,7 @@ type ERow = {
   spent_at: string;
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: heading, month stepper and the entry form need only
@@ -34,8 +34,6 @@ export default async function PengeluaranPage({
   const sp = await searchParams;
   const today = todayISO();
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : currentMonthKey();
-
-  const supabase = await requireOwnerPage();
 
   return (
     <div className="space-y-4">
@@ -71,7 +69,7 @@ export default async function PengeluaranPage({
       <ExpenseForm today={today} />
 
       <Suspense fallback={<ExpenseListFallback />}>
-        <ExpenseList supabase={supabase} month={month} />
+        <ExpenseList month={month} />
       </Suspense>
     </div>
   );
@@ -107,13 +105,8 @@ function ExpenseListFallback() {
   );
 }
 
-async function ExpenseList({
-  supabase,
-  month,
-}: {
-  supabase: Supabase;
-  month: string;
-}) {
+async function ExpenseList({ month }: { month: string }) {
+  const supabase = await requireOwnerPage();
   const expensesRes = await supabase
     .from("expenses")
     .select("id,category,amount,note,spent_at")

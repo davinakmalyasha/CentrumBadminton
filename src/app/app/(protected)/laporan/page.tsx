@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/proxy/client";
 import { requireOwnerPage } from "@/lib/guard";
 import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import { addDaysISO, formatIDR, todayISO } from "@/lib/availability";
@@ -58,12 +57,13 @@ const BLOCKS = [
  * sits in a Suspense island whose fallback is the same two cards with
  * skeleton values.
  */
-export default async function LaporanHubPage() {
+export default function LaporanHubPage() {
   // Laporan is a money surface. The drawer hides it from pegawai, and the
   // child pages call requireOwnerPage/requireStaffPage; this hub used to be
-  // reachable directly by URL for any signed-in user.
-  await requireOwnerPage();
-
+  // reachable directly by URL for any signed-in user. The guard itself now
+  // runs inside GlanceCards (cached per request): the static frame below
+  // must not wait on it — on a hard load the layout has already gated the
+  // session, and the island redirects before any money data renders.
   return (
     <div className="space-y-4">
       <div>
@@ -136,7 +136,7 @@ async function GlanceCards() {
   // (record DP/pelunasan, delete payment) lives in Pembayaran & Tagihan.
   // If either read fails the strip is skipped rather than showing wrong
   // zeroes — the blocks below still describe where everything lives.
-  const supabase = await createClient();
+  const supabase = await requireOwnerPage();
   const today = todayISO();
   const tomorrow = addDaysISO(today, 1);
   const windowStart = addDaysISO(today, -60);

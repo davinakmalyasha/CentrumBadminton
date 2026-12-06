@@ -19,7 +19,7 @@ type PRow = {
   is_active: boolean;
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: heading, subnav and the new-product form are pure UI
@@ -28,8 +28,6 @@ type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
  * was replaced by the error. The product list arrives in the island.
  */
 export default async function KantinProdukPage() {
-  const supabase = await requireOwnerPage();
-
   return (
     <div className="space-y-4">
       <div>
@@ -45,7 +43,7 @@ export default async function KantinProdukPage() {
               </>
             }
           >
-            <ProductCount supabase={supabase} />
+            <ProductCount />
           </Suspense>
         </p>
       </div>
@@ -55,7 +53,7 @@ export default async function KantinProdukPage() {
       <NewProductForm />
 
       <Suspense fallback={<ProductListFallback />}>
-        <ProductList supabase={supabase} />
+        <ProductList />
       </Suspense>
     </div>
   );
@@ -63,7 +61,8 @@ export default async function KantinProdukPage() {
 
 /** Just the count in the subtitle — separate from the list island so the
  *  subtitle never waits for the full product rows. */
-async function ProductCount({ supabase }: { supabase: Supabase }) {
+async function ProductCount() {
+  const supabase = await requireOwnerPage();
   const productsRes = await supabase
     .from("kantin_products")
     .select("id")
@@ -97,7 +96,8 @@ function ProductListFallback() {
   );
 }
 
-async function ProductList({ supabase }: { supabase: Supabase }) {
+async function ProductList() {
+  const supabase = await requireOwnerPage();
   const productsRes = await supabase
     .from("kantin_products")
     .select("id,name,category,price,cost_price,track_stock,stock,low_stock_threshold,is_active")

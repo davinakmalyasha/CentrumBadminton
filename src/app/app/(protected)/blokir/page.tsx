@@ -17,16 +17,14 @@ type BlockRow = {
   reason: string;
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: intro text paints instantly; the form (needs the
  * court list) and the active-blocks list arrive in one island, whose
  * fallback is form + row frames under the real section heading.
  */
-export default async function BlokirPage() {
-  const supabase = await requireOwnerPage();
-  const today = todayISO();
+export default function BlokirPage() {
 
   return (
     <div className="space-y-4">
@@ -38,7 +36,7 @@ export default async function BlokirPage() {
       </div>
 
       <Suspense fallback={<BlokirFallback />}>
-        <BlokirData supabase={supabase} today={today} />
+        <BlokirData />
       </Suspense>
     </div>
   );
@@ -76,13 +74,9 @@ function BlokirFallback() {
   );
 }
 
-async function BlokirData({
-  supabase,
-  today,
-}: {
-  supabase: Supabase;
-  today: string;
-}) {
+async function BlokirData() {
+  const supabase = await requireOwnerPage();
+  const today = todayISO();
   const [courtsRes, blocksRes] = await Promise.all([
     supabase.from("courts").select("id,name").eq("is_active", true).order("sort_order"),
     supabase

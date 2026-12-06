@@ -39,7 +39,7 @@ const REASON_LABEL: Record<string, string> = {
   void: "Batal",
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
+
 
 /**
  * Static frame first: heading + subnav (and the tracked-count slot as a
@@ -47,8 +47,6 @@ type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
  * island, whose fallback is the same two section cards with row bars.
  */
 export default async function KantinStokPage() {
-  const supabase = await requireOwnerPage();
-
   return (
     <div className="space-y-4">
       <div>
@@ -64,7 +62,7 @@ export default async function KantinStokPage() {
               </>
             }
           >
-            <TrackedCount supabase={supabase} />
+            <TrackedCount />
           </Suspense>
         </p>
       </div>
@@ -72,13 +70,14 @@ export default async function KantinStokPage() {
       <KantinSubnav active="/app/kantin/stok" isOwner />
 
       <Suspense fallback={<StokFallback />}>
-        <StokData supabase={supabase} />
+        <StokData />
       </Suspense>
     </div>
   );
 }
 
-async function TrackedCount({ supabase }: { supabase: Supabase }) {
+async function TrackedCount() {
+  const supabase = await requireOwnerPage();
   const productsRes = await supabase
     .from("kantin_products")
     .select("track_stock")
@@ -137,7 +136,8 @@ function StokFallback() {
   );
 }
 
-async function StokData({ supabase }: { supabase: Supabase }) {
+async function StokData() {
+  const supabase = await requireOwnerPage();
   const [productsRes, movementsRes] = await Promise.all([
     supabase
       .from("kantin_products")

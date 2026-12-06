@@ -11,9 +11,10 @@ export const metadata = { title: "AI Asisten · Centrum Manager" };
  * only picks the subtitle wording + chat tier, so it resolves in the
  * island; the fallback is the chat frame with bars.
  */
-export default async function AiPage() {
-  await requireStaffPage();
-
+export default function AiPage() {
+  // Staff guard runs inside the islands (cached per request): the header
+  // frame must not wait on it. On a hard load the layout has already
+  // gated the session; the islands redirect before any chat mounts.
   return (
     /* A chat page should own the viewport: header pinned, transcript
        scrolling, composer always reachable. The 9rem/8rem deductions cover
@@ -44,6 +45,7 @@ export default async function AiPage() {
 }
 
 async function RoleSubtitle() {
+  await requireStaffPage();
   const role = await getRole();
   return (
     <p className="truncate text-[11px] font-medium text-zinc-500 sm:whitespace-normal dark:text-zinc-400">
@@ -55,6 +57,7 @@ async function RoleSubtitle() {
 }
 
 async function AiChatIsland() {
+  await requireStaffPage();
   const role = await getRole();
   return <AiChat role={role} />;
 }

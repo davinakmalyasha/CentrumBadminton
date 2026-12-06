@@ -70,8 +70,6 @@ type PRow = {
   paid_at: string;
 };
 
-type Supabase = Awaited<ReturnType<typeof requireOwnerPage>>;
-
 /**
  * Static frame first: heading + day stepper need only the URL's date.
  * The ledger (totals, invoices, history) arrives inside the Suspense
@@ -96,8 +94,8 @@ export default async function PembayaranPage({
   }).format(new Date(`${date}T00:00:00+07:00`));
 
   // /payments is owner-only at the proxy. The nav and breadcrumbs only
-  // expose it to owners; this guard is the real boundary.
-  const supabase = await requireOwnerPage();
+  // expose it to owners; the island's requireOwnerPage() (cached) is the
+  // real boundary — the frame above does not wait on it.
 
   return (
     <div className="space-y-5">
@@ -147,7 +145,6 @@ export default async function PembayaranPage({
         }
       >
         <PembayaranData
-          supabase={supabase}
           date={date}
           today={today}
           next={next}
@@ -214,20 +211,19 @@ function PembayaranFallback({ totalLabel }: { totalLabel: string }) {
 }
 
 async function PembayaranData({
-  supabase,
   date,
   today,
   next,
   windowStart,
   dayLabel,
 }: {
-  supabase: Supabase;
   date: string;
   today: string;
   next: string;
   windowStart: string;
   dayLabel: string;
 }) {
+  const supabase = await requireOwnerPage();
   const [bookingsRes, paymentsRes, unpaidRes, windowPaymentsRes] = await Promise.all([
     supabase
       .from("bookings")
