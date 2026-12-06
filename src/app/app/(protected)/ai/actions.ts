@@ -7,6 +7,8 @@ import { todayISO } from "@/lib/availability";
 export interface ChatMsg {
   role: "user" | "model";
   text: string;
+  /** Transport/AI failure — set by the action, never guessed from text. */
+  error?: boolean;
 }
 
 // LLM now lives in AgentsProxy (single shared key, see AgentsProxy/.env LLM_API_KEY).

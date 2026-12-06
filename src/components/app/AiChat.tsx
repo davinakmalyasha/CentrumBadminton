@@ -12,17 +12,18 @@ import { askAi, type ChatMsg } from "@/app/app/(protected)/ai/actions";
 
 const OWNER_SUGGESTIONS = [
   "Ringkas pendapatan hari ini",
+  "Catat pembayaran booking pelanggan",
+  "Blokir Lapangan 1 besok untuk maintenance",
   "Buatkan laporan Excel bulan ini",
-  "Jam tersibuk bulan ini?",
-  "Siapa pelanggan paling sering?",
-  "Bandingkan pendapatan bulan ini vs bulan lalu",
+  "Pengeluaran bulan ini apa saja?",
 ];
 
 const PEGAWAI_SUGGESTIONS = [
   "Jadwal hari ini ada berapa?",
-  "Stok shuttlecock sisa berapa?",
-  "Booking jam 19 kosong?",
-  "Buatkan pengingat order kok",
+  "Stok apa yang mau habis?",
+  "Booking Lapangan 1 hari ini jam 19 untuk pelanggan",
+  "Catat pembayaran booking pelanggan",
+  "Tambah stok shuttlecock 12",
 ];
 
 function isErrorReply(text: string): boolean {
@@ -90,6 +91,48 @@ export default function AiChat({
     const xlsxStrip = new RegExp(xlsxRe.source, "g");
     const lines = text.split("\n");
     return lines.map((line, i) => {
+      // Structured result cards: tools append CARD:{json} to mutating
+      // results and the model copies the line verbatim (agent.md).
+      // Render it as a small monochrome card instead of raw markup —
+      // the same anywhere-in-line pattern as the XLSX marker below.
+      const cardMatch = line.match(/CARD:(\{.*\})/);
+      if (cardMatch) {
+        try {
+          const card = JSON.parse(cardMatch[1]) as {
+            title?: string;
+            subtitle?: string;
+            lines?: string[];
+          };
+          const prose = line.replace(/CARD:\{.*\}/, "").trim();
+          return (
+            <span key={`${keyPrefix}-${i}`} className="block">
+              {prose ? prose : null}
+              <span className="mt-1.5 block rounded-xl border border-zinc-300 bg-white px-3 py-2.5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                {card.title && (
+                  <span className="block text-[13px] font-bold text-zinc-900 dark:text-zinc-50">
+                    {card.title}
+                  </span>
+                )}
+                {card.subtitle && (
+                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                    {card.subtitle}
+                  </span>
+                )}
+                {(card.lines ?? []).map((l, j) => (
+                  <span
+                    key={j}
+                    className="mt-0.5 block text-[13px] leading-snug text-zinc-700 dark:text-zinc-300"
+                  >
+                    {l}
+                  </span>
+                ))}
+              </span>
+            </span>
+          );
+        } catch {
+          // Malformed marker: fall through and render as plain text.
+        }
+      }
       const hit = line.match(xlsxRe);
       if (hit) {
         const token = hit[1];
@@ -153,15 +196,17 @@ export default function AiChat({
     setPending(true);
     try {
       const res = await askAi(history);
+      // Structured error flag from the action — never guessed from the
+      // reply text (the old substring match also fired on legitimate
+      // answers containing "gagal"/"coba lagi").
       setMessages([
         ...history,
-        {
-          role: "model",
-          text: res.reply ?? `${res.error ?? "Gagal memproses."}`,
-        },
+        res.reply
+          ? { role: "model", text: res.reply }
+          : { role: "model", text: res.error ?? "Gagal memproses.", error: true },
       ]);
     } catch {
-      setMessages([...history, { role: "model", text: "Koneksi gagal — coba lagi." }]);
+      setMessages([...history, { role: "model", text: "Koneksi gagal — coba lagi.", error: true }]);
     } finally {
       setPending(false);
     }
@@ -180,7 +225,7 @@ export default function AiChat({
   async function retry() {
     if (pending || retrying || messages.length === 0) return;
     const last = messages[messages.length - 1];
-    if (!last || last.role !== "model" || !isErrorReply(last.text)) return;
+    if (!last || last.role !== "model" || !(last.error || isErrorReply(last.text ?? ""))) return;
     // History without the error bubble ends with the user question — resend it
     // without duplicating the user bubble. Pure UI helper, server logic same.
     const history = messages.slice(0, -1);
@@ -190,20 +235,23 @@ export default function AiChat({
       const res = await askAi(history);
       setMessages([
         ...history,
-        { role: "model", text: res.reply ?? `${res.error ?? "Gagal memproses."}` },
+        res.reply
+          ? { role: "model", text: res.reply }
+          : { role: "model", text: res.error ?? "Gagal memproses.", error: true },
       ]);
     } catch {
-      setMessages([...history, { role: "model", text: "Koneksi gagal — coba lagi." }]);
+      setMessages([...history, { role: "model", text: "Koneksi gagal — coba lagi.", error: true }]);
     } finally {
       setRetrying(false);
     }
   }
 
   const suggestions = role === "pegawai" ? PEGAWAI_SUGGESTIONS : OWNER_SUGGESTIONS;
+  const lastMsg = messages[messages.length - 1];
   const lastIsError =
     messages.length > 0 &&
-    messages[messages.length - 1]?.role === "model" &&
-    isErrorReply(messages[messages.length - 1]?.text ?? "");
+    lastMsg?.role === "model" &&
+    (lastMsg.error || isErrorReply(lastMsg.text ?? ""));
 
   return (
     <section
@@ -258,7 +306,7 @@ export default function AiChat({
         {messages.map((m, i) => {
           const mine = m.role === "user";
           const showRetry =
-            !mine && isErrorReply(m.text) && i === messages.length - 1 && !pending;
+            !mine && (m.error || isErrorReply(m.text)) && i === messages.length - 1 && !pending;
           return (
             <div key={i} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               {!mine && (
