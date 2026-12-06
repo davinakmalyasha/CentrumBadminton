@@ -65,7 +65,10 @@ export async function askAi(
           message: last.text,
           vertical: "sports",
         },
-        timeoutMs: 60_000,
+        // Must outwait the backend turn deadline (adkrunner.TurnTimeout =
+        // 110s in AgentsProxy): aborting earlier turned slow-but-legit
+        // multi-step turns into connection failures mid-chain.
+        timeoutMs: 120_000,
       });
       if (res.reply) return { reply: res.reply };
     } catch (e) {
@@ -117,7 +120,7 @@ export async function buildClosingReport(
     const res = await proxyFetch<{ reply: string }>("/v1/agent/chat", {
       method: "POST",
       body: { message: `buat closing report ${date}`, vertical: "sports" },
-      timeoutMs: 60_000,
+      timeoutMs: 120_000, // outwait backend TurnTimeout (110s), see above
     });
     if (res.reply) return { text: res.reply };
   } catch {
