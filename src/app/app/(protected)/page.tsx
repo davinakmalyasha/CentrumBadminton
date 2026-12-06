@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { createClient } from "@/lib/proxy/client";
 import { getRole } from "@/lib/guard";
 import { OCCUPIES_COURT, VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
@@ -20,6 +21,7 @@ import {
   Plus,
   Receipt,
   ShoppingBasket,
+  Timer,
   TriangleAlert,
   Wallet,
 } from "lucide-react";
@@ -28,16 +30,169 @@ import Shuttlecock from "@/components/icons/Shuttlecock";
 import StatCard from "@/components/app/StatCard";
 import LapanganTerpakai from "@/components/app/LapanganTerpakai";
 import DailyReportNudge from "@/components/app/DailyReportNudge";
+import { ValueBar } from "@/components/app/PageSkeleton";
 
 export const metadata = { title: "Dashboard · Centrum Manager" };
 
 type Row = Booking & { courts: { name: string } | null };
 
+/**
+ * Static frame first: heading + quick actions render synchronously (role
+ * is the only await, one fast RPC), and every number arrives inside the
+ * Suspense island below, whose fallback is the same cards with real labels
+ * and skeleton values. Navigating here never grey-blocks the whole UI.
+ */
 export default async function DashboardPage() {
-  const supabase = await createClient();
   const role = await getRole();
   const isOwner = role === "owner";
   const today = todayISO();
+
+  const heading = (
+    <h1 className="flex flex-wrap items-baseline gap-2 text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50">
+      Hari Ini{" "}
+      <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
+        {new Intl.DateTimeFormat("id-ID", {
+          weekday: "long",
+          day: "numeric",
+          month: "short",
+          timeZone: "Asia/Jakarta",
+        }).format(new Date(`${today}T00:00:00+07:00`))}
+      </span>
+    </h1>
+  );
+
+  return (
+    <div className="manager-rise space-y-5">
+      {heading}
+
+      {/* Quick actions — the three things staff reach for most, without
+          opening the drawer/rail first. Owner also gets Laporan. */}
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/app/booking/baru"
+          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Tambah Booking
+        </Link>
+        <Link
+          href="/app/jadwal"
+          prefetch="navigation"
+          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+        >
+          <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          Jadwal Hari Ini
+        </Link>
+        <Link
+          href="/app/kantin"
+          prefetch="navigation"
+          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+        >
+          <ShoppingBasket className="h-4 w-4" aria-hidden="true" />
+          Kasir Kantin
+        </Link>
+        {isOwner && (
+          <Link
+            href="/app/laporan"
+            className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+          >
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+            Laporan
+          </Link>
+        )}
+      </div>
+
+      <Suspense fallback={<DashboardFallback isOwner={isOwner} />}>
+        <DashboardData isOwner={isOwner} today={today} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Same cards, real labels — only the values are bars. */
+function DashboardFallback({ isOwner }: { isOwner: boolean }) {
+  return (
+    <>
+      {isOwner ? (
+        <StatCard
+          icon={Wallet}
+          label="Pendapatan"
+          value={<ValueBar className="h-6 w-32" />}
+          sub={<ValueBar className="h-3 w-64 max-w-full" />}
+        />
+      ) : (
+        <div
+          role="status"
+          className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-[12px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+        >
+          Tampilan staf — pendapatan dan kas kantin hanya terlihat oleh owner.
+          Fokus hari ini: booking, okupansi, dan lapangan yang sedang dipakai.
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-5">
+        <StatCard
+          className="sm:col-span-2"
+          icon={Shuttlecock}
+          label="Booking hari ini"
+          value={<ValueBar className="h-6 w-10" />}
+          sub={<ValueBar className="h-3 w-32 max-w-full" />}
+        />
+        <div className="sm:col-span-3">
+          <div className="flex h-full flex-col items-stretch gap-3 rounded-2xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-start sm:gap-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                <Timer className="h-4 w-4" aria-hidden="true" />
+                Lapangan Terpakai
+              </p>
+              <p className="mt-1.5">
+                <ValueBar className="h-6 w-16" />
+              </p>
+              <p className="mt-1.5">
+                <ValueBar className="h-3 w-40 max-w-full" />
+              </p>
+            </div>
+            <div className="min-w-0 flex-1 border-t border-zinc-200 pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 dark:border-zinc-800">
+              <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                Live Lapangan
+              </p>
+              <p className="mt-1.5">
+                <ValueBar className="h-3 w-48 max-w-full" />
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard
+          icon={Clock}
+          label="Berikutnya"
+          value={<ValueBar className="h-6 w-28" />}
+          sub={<ValueBar className="h-3 w-36 max-w-full" />}
+          href="/app/jadwal"
+        />
+        <StatCard
+          icon={Receipt}
+          label="Belum lunas hari ini"
+          value={<ValueBar className="h-6 w-10" />}
+          sub={<ValueBar className="h-3 w-40 max-w-full" />}
+          href={isOwner ? "/app/laporan/pembayaran" : "/app/jadwal"}
+        />
+      </div>
+    </>
+  );
+}
+
+async function DashboardData({
+  isOwner,
+  today,
+}: {
+  isOwner: boolean;
+  today: string;
+}) {
+  const supabase = await createClient();
   const tomorrow = addDaysISO(today, 1);
 
   // GET /payments is owner-only. A pegawai must not call it at all:
@@ -87,20 +242,6 @@ export default async function DashboardPage() {
         .order("name"),
     ]);
 
-  const heading = (
-    <h1 className="flex flex-wrap items-baseline gap-2 text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50">
-      Hari Ini{" "}
-      <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
-        {new Intl.DateTimeFormat("id-ID", {
-          weekday: "long",
-          day: "numeric",
-          month: "short",
-          timeZone: "Asia/Jakarta",
-        }).format(new Date(`${today}T00:00:00+07:00`))}
-      </span>
-    </h1>
-  );
-
   // Every figure below is a sum or a count over one of these reads. The
   // data layer reports a failed read in `error` rather than quietly handing
   // back an empty list, and this page used to ignore it — an unreachable
@@ -115,12 +256,7 @@ export default async function DashboardPage() {
     lowStockRes
   );
   if (readError) {
-    return (
-      <div className="manager-rise space-y-5">
-        {heading}
-        <DataUnavailable detail={readError} />
-      </div>
-    );
+    return <DataUnavailable detail={readError} />;
   }
 
   // Each list is capped by the proxy. A capped sum is a wrong number that
@@ -242,9 +378,7 @@ export default async function DashboardPage() {
   }));
 
   return (
-    <div className="manager-rise space-y-5">
-      {heading}
-
+    <>
       {capped.length > 0 && (
         <p
           role="status"
@@ -254,43 +388,6 @@ export default async function DashboardPage() {
           angka di bawah hanya menghitung bagian yang terambil.
         </p>
       )}
-
-      {/* Quick actions — the three things staff reach for most, without
-          opening the drawer/rail first. Owner also gets Laporan. */}
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href="/app/booking/baru"
-          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Tambah Booking
-        </Link>
-        <Link
-          href="/app/jadwal"
-          prefetch="navigation"
-          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
-        >
-          <CalendarDays className="h-4 w-4" aria-hidden="true" />
-          Jadwal Hari Ini
-        </Link>
-        <Link
-          href="/app/kantin"
-          prefetch="navigation"
-          className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
-        >
-          <ShoppingBasket className="h-4 w-4" aria-hidden="true" />
-          Kasir Kantin
-        </Link>
-        {isOwner && (
-          <Link
-            href="/app/laporan"
-            className="manager-tap inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-800 transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
-          >
-            <BarChart3 className="h-4 w-4" aria-hidden="true" />
-            Laporan
-          </Link>
-        )}
-      </div>
 
       {/* Revenue keeps the full row: it is the number staff read first.
           It is owner-only because GET /payments is owner-only; for a
@@ -385,6 +482,6 @@ export default async function DashboardPage() {
           so a pegawai tapping "Buat" would land on a page with no Generate
           button and no explanation. */}
       {isOwner && <DailyReportNudge />}
-    </div>
+    </>
   );
 }

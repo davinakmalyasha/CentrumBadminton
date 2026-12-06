@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { createClient, proxyFetch } from "@/lib/proxy/client";
 import { PROXY_PREFIX } from "@/lib/env";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
@@ -6,6 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { addDaysISO, formatDateID, formatIDR, todayISO } from "@/lib/availability";
 import { isLiveSale, summarizeSales } from "@/lib/kantin";
 import VoidSaleButton from "@/components/app/kantin/VoidSaleButton";
+import { ValueBar } from "@/components/app/PageSkeleton";
 
 export const metadata = { title: "Kantin · Riwayat · Centrum Manager" };
 
@@ -35,6 +37,11 @@ type SRow = {
   }>;
 };
 
+/**
+ * Static frame first: date stepper + subnav need only the URL's date. The
+ * day total and sale list arrive in the island (per-sale item fetches make
+ * this the slowest kantin page — exactly why its frame must not wait).
+ */
 export default async function KantinRiwayatPage({
   searchParams,
 }: {
@@ -43,6 +50,81 @@ export default async function KantinRiwayatPage({
   const sp = await searchParams;
   const today = todayISO();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          href={`/app/kantin/riwayat?date=${addDaysISO(date, -1)}`}
+          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+          aria-label="Hari sebelumnya"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Link>
+        <div className="text-center">
+          <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+            {date === today ? "Hari Ini" : formatDateID(date)}
+          </h1>
+          {date === today && (
+            <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+              {formatDateID(date)}
+            </p>
+          )}
+        </div>
+        <Link
+          href={`/app/kantin/riwayat?date=${addDaysISO(date, 1)}`}
+          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+          aria-label="Hari berikutnya"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+
+      <KantinSubnav active="/app/kantin/riwayat" />
+
+      <Suspense fallback={<RiwayatFallback />}>
+        <RiwayatData date={date} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Dark total card + sale rows: real labels, skeleton values. */
+function RiwayatFallback() {
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <span role="status" className="sr-only">
+        Memuat…
+      </span>
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-300/80">
+          Total penjualan kantin
+        </p>
+        <p className="mt-1">
+          <ValueBar tone="dark" className="h-9 w-44" />
+        </p>
+        <p className="mt-1">
+          <ValueBar tone="dark" className="h-3 w-56 max-w-full" />
+        </p>
+      </div>
+      <ul className="space-y-2">
+        {[0, 1].map((i) => (
+          <li
+            key={i}
+            className="rounded-2xl border border-dashed border-zinc-300 p-3.5 dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <ValueBar className="h-4 w-36 max-w-full" />
+            <p className="mt-1.5">
+              <ValueBar className="h-3 w-52 max-w-full" />
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+async function RiwayatData({ date }: { date: string }) {
   const next = addDaysISO(date, 1);
 
   const supabase = await createClient();
@@ -101,36 +183,7 @@ supabase
   const queryAtCap = rawSales.length >= 1000;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href={`/app/kantin/riwayat?date=${addDaysISO(date, -1)}`}
-          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          aria-label="Hari sebelumnya"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Link>
-        <div className="text-center">
-          <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
-            {date === today ? "Hari Ini" : formatDateID(date)}
-          </h1>
-          {date === today && (
-            <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-              {formatDateID(date)}
-            </p>
-          )}
-        </div>
-        <Link
-          href={`/app/kantin/riwayat?date=${addDaysISO(date, 1)}`}
-          className="manager-tap flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-          aria-label="Hari berikutnya"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      <KantinSubnav active="/app/kantin/riwayat" />
-
+    <>
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
         <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-300/80">
           Total penjualan kantin
@@ -225,6 +278,6 @@ supabase
           })}
         </ul>
       )}
-    </div>
+    </>
   );
 }

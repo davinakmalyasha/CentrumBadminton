@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
-import PageSkeleton from "@/components/app/PageSkeleton";
 import { requireOwnerPage } from "@/lib/guard";
 import { VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
@@ -13,11 +12,12 @@ import {
   timeLabel,
   todayISO,
 } from "@/lib/availability";
+import { ValueBar } from "@/components/app/PageSkeleton";
 
 export const metadata = { title: "Riwayat Booking · Centrum Manager" };
 
 // Blocking route under Cache Components: the content reads the current
-// WIB date; the Suspense wrapper below keeps the shell static while the
+// WIB date; the Suspense island below keeps the shell static while the
 // data hole resolves per request.
 export const instant = false;
 
@@ -61,12 +61,69 @@ function PayBadge({ status }: { status: string }) {
  * DeletePaymentButton, so the same payment could be recorded (or deleted)
  * from two different screens. /app/laporan/pembayaran is the canonical cashier
  * screen; this page only links there, prefilled with the booking's date.
+ *
+ * Frame first: heading + footer links are static UI and paint instantly;
+ * only the booking rows are data, so only they skeletonize — as value bars
+ * inside real row frames, not a whole-page grey block.
  */
 export default function RiwayatPage() {
   return (
-    <Suspense fallback={<PageSkeleton variant="list" />}>
-      <RiwayatContent />
-    </Suspense>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
+          Riwayat Booking
+        </h1>
+        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          30 hari terakhir · hanya baca. Pembayaran dicatat di menu Pembayaran.
+        </p>
+      </div>
+
+      <Suspense fallback={<RiwayatFallback />}>
+        <RiwayatContent />
+      </Suspense>
+
+      <div className="flex flex-col gap-2">
+        <Link
+          href="/app/laporan/pembayaran"
+          className="manager-tap rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+        >
+          Buka menu Pembayaran
+        </Link>
+        <Link
+          href="/app/pelanggan"
+          className="manager-tap rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+        >
+          Direktori pelanggan
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Booking row frames — dates, names, prices are the data. */
+function RiwayatFallback() {
+  return (
+    <ul className="space-y-2.5" aria-busy="true">
+      <span role="status" className="sr-only">
+        Memuat…
+      </span>
+      {[0, 1, 2].map((i) => (
+        <li
+          key={i}
+          className="rounded-2xl border border-dashed border-zinc-300 bg-white p-3.5 dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          <ValueBar className="h-4 w-52 max-w-full" />
+          <p className="mt-2 flex flex-wrap items-center gap-2">
+            <ValueBar className="h-4 w-20" />
+            <ValueBar className="h-4 w-32 max-w-full" />
+          </p>
+          <p className="mt-2 flex items-center gap-2">
+            <ValueBar className="h-5 w-24" />
+            <ValueBar className="h-5 w-16 rounded-full" />
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -140,18 +197,13 @@ async function RiwayatContent() {
       (paidByBooking.get(b.id) ?? 0)
   ).length;
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
-          Riwayat Booking
-        </h1>
-        <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-          30 hari terakhir · hanya baca. Pembayaran dicatat di menu Pembayaran.
-        </p>
-      </div>
+  if (readError) {
+    return <DataUnavailable detail={readError} />;
+  }
 
-      {capped.length > 0 && !readError && (
+  return (
+    <>
+      {capped.length > 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
           Data dibatasi oleh server ({capped.join(" & ")}). Sebagian baris lama
           tidak ditampilkan, jadi angka di bawah bisa kurang dari total
@@ -159,9 +211,7 @@ async function RiwayatContent() {
         </p>
       )}
 
-      {readError ? (
-        <DataUnavailable detail={readError} />
-      ) : bookings.length === 0 ? (
+      {bookings.length === 0 ? (
         <EmptyState
           title="Belum ada riwayat"
           body="Tidak ada booking dalam 30 hari terakhir."
@@ -248,23 +298,8 @@ async function RiwayatContent() {
               );
             })}
           </ul>
-
-          <div className="flex flex-col gap-2">
-            <Link
-              href="/app/laporan/pembayaran"
-              className="manager-tap rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              Buka menu Pembayaran
-            </Link>
-            <Link
-              href="/app/pelanggan"
-              className="manager-tap rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              Direktori pelanggan
-            </Link>
-          </div>
         </>
       )}
-    </div>
+    </>
   );
 }
