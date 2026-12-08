@@ -13,6 +13,12 @@ const geistSans = Geist({
 export const viewport: Viewport = {
   themeColor: "#0B2545",
   viewportFit: "cover",
+  // Both schemes are supported (manager has a real dark theme), so phone
+  // browsers with force-dark/night-mode must not invent their own
+  // darkened colors for the light landing page. The landing subtree is
+  // additionally pinned to `only light` in globals.css; the manager
+  // subtree opts back into `dark` via its .dark class.
+  colorScheme: "light dark",
 };
 
 export const metadata: Metadata = {
