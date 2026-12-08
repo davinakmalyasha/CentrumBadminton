@@ -5,10 +5,10 @@
 export const instant = false;
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/proxy/client";
+import { createClient, type AuthUser } from "@/lib/proxy/client";
 import AppShell from "@/components/app/AppShell";
 import { RoleProvider } from "@/components/app/RoleContext";
-import type { Profile } from "@/lib/types";
+
 
 /**
  * Real session validation + role loading.
@@ -21,7 +21,7 @@ export default async function ProtectedLayout({
   children: React.ReactNode;
 }) {
   const supabase = await createClient();
-  let user: { id: string; email: string } | null = null;
+  let user: AuthUser | null = null;
   try {
     const res = await supabase.auth.getUser();
     user = res.data.user;
@@ -42,28 +42,21 @@ export default async function ProtectedLayout({
     redirect("/app/login");
   }
 
-  let profile: Profile | null = null;
-  const { data, error: profileError } = await supabase
-    .from("profiles")
-    .select("role,full_name,is_active")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (profileError && profileError.status !== 404) {
-    throw new Error(
-      "Tidak dapat memuat profil pengguna. Coba muat ulang halaman."
-    );
-  }
-  profile = data as Profile | null;
-
-  if (profile && !profile.is_active) {
+  // Role/name come straight from /v1/auth/me (the cached getUser above):
+  // the backend resolves the live profile per call and inactive users
+  // already fail resolution there (401 → no user → login above), so a
+  // second profiles round trip here bought nothing. is_active is still
+  // honored defensively if the payload ever carries it.
+  if (user.is_active === false) {
     redirect("/app/login");
   }
+  const role = user.role === "owner" ? "owner" : "pegawai";
 
   return (
-    <RoleProvider role={profile?.role ?? "pegawai"}>
+    <RoleProvider role={role}>
       <AppShell
-        displayName={profile?.full_name || user.email || "Pengguna"}
-        roleLabel={profile?.role === "owner" ? "Owner" : "Pegawai"}
+        displayName={user.full_name || user.email || "Pengguna"}
+        roleLabel={role === "owner" ? "Owner" : "Pegawai"}
       >
         {children}
       </AppShell>

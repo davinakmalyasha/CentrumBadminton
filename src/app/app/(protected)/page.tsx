@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { createClient } from "@/lib/proxy/client";
 import { getRole } from "@/lib/guard";
 import { OCCUPIES_COURT, VISIBLE_ON_SCHEDULE } from "@/lib/booking-status";
@@ -51,57 +52,65 @@ export default function DashboardPage() {
 }
 
 async function DashboardData() {
-  const isOwner = (await getRole()) === "owner";
-  const today = todayISO();
+  // Clock read (todayISO below) is only legal after a dynamic signal in
+  // Cache Components; connection() resolves immediately, no round trip.
+  await connection();
   const supabase = await createClient();
+  const today = todayISO();
   const tomorrow = addDaysISO(today, 1);
 
-  // GET /payments is owner-only. A pegawai must not call it at all:
-  // the failed read used to bubble into firstError() and replace the whole
-  // dashboard with DataUnavailable. The revenue tiles are owner-only too,
-  // so there is nothing for a pegawai to render from this endpoint.
-  const paymentsPromise = isOwner
-    ? supabase
-        .from("payments")
-        .select("amount,method")
-        .gte("paid_at", `${today}T00:00:00+07:00`)
-        .lt("paid_at", `${tomorrow}T00:00:00+07:00`)
-    : Promise.resolve({
-        data: [] as Array<{ amount: number; method: string }>,
-        error: null,
-        truncated: false,
-      });
-  const kantinPromise = isOwner
-    ? supabase
-        .from("kantin_sales")
-        .select("total,voided_at")
-        .gte("created_at", `${today}T00:00:00+07:00`)
-        .lt("created_at", `${tomorrow}T00:00:00+07:00`)
-        .limit(1000)
-    : Promise.resolve({
-        data: [] as Array<{ total: number; voided_at: string | null }>,
-        error: null,
-        truncated: false,
-      });
-
-  const [bookingsRes, paymentsRes, courtsRes, pricingRes, kantinRes, lowStockRes] =
+  // Role-independent reads + the role RPC run CONCURRENTLY (previously
+  // the role RPC serialized in front of every read). Only the two
+  // owner-only money reads wait for the role result.
+  const [isOwner, bookingsRes, courtsRes, pricingRes, lowStockRes] =
     await Promise.all([
+      getRole().then((r) => r === "owner"),
       supabase
         .from("bookings")
         .select("*, courts(name)")
         .eq("booking_date", today)
         .in("status", VISIBLE_ON_SCHEDULE)
         .order("start_time"),
-      paymentsPromise,
       supabase.from("courts").select("id").eq("is_active", true),
       supabase.rpc<PricingRule[]>("get_pricing_for", { p_date: today }),
-      kantinPromise,
       supabase
         .from("kantin_products")
         .select("name,stock,low_stock_threshold")
         .eq("track_stock", true)
         .order("name"),
     ]);
+
+  // GET /payments is owner-only. A pegawai must not call it at all:
+  // the failed read used to bubble into firstError() and replace the whole
+  // dashboard with DataUnavailable. The revenue tiles are owner-only too,
+  // so there is nothing for a pegawai to render from this endpoint.
+  const emptyPayments = Promise.resolve({
+    data: [] as Array<{ amount: number; method: string }>,
+    error: null,
+    truncated: false,
+  });
+  const emptyKantin = Promise.resolve({
+    data: [] as Array<{ total: number; voided_at: string | null }>,
+    error: null,
+    truncated: false,
+  });
+  const [paymentsRes, kantinRes] = await Promise.all([
+    isOwner
+      ? supabase
+          .from("payments")
+          .select("amount,method")
+          .gte("paid_at", `${today}T00:00:00+07:00`)
+          .lt("paid_at", `${tomorrow}T00:00:00+07:00`)
+      : emptyPayments,
+    isOwner
+      ? supabase
+          .from("kantin_sales")
+          .select("total,voided_at")
+          .gte("created_at", `${today}T00:00:00+07:00`)
+          .lt("created_at", `${tomorrow}T00:00:00+07:00`)
+          .limit(1000)
+      : emptyKantin,
+  ]);
 
   // Every figure below is a sum or a count over one of these reads. The
   // data layer reports a failed read in `error` rather than quietly handing

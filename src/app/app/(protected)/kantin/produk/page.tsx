@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { requireOwnerPage } from "@/lib/guard";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
@@ -59,14 +59,23 @@ export default async function KantinProdukPage() {
   );
 }
 
+/**
+ * One products read per request, shared by the subtitle count and the
+ * list (previously two reads of the same table per navigation).
+ */
+const getProducts = cache(async () => {
+  const supabase = await requireOwnerPage();
+  return supabase
+    .from("kantin_products")
+    .select("id,name,category,price,cost_price,track_stock,stock,low_stock_threshold,is_active")
+    .order("category")
+    .order("name");
+});
+
 /** Just the count in the subtitle — separate from the list island so the
  *  subtitle never waits for the full product rows. */
 async function ProductCount() {
-  const supabase = await requireOwnerPage();
-  const productsRes = await supabase
-    .from("kantin_products")
-    .select("id")
-    .order("name");
+  const productsRes = await getProducts();
   const count = (productsRes.data ?? []).length;
   return (
     <>
@@ -97,12 +106,7 @@ function ProductListFallback() {
 }
 
 async function ProductList() {
-  const supabase = await requireOwnerPage();
-  const productsRes = await supabase
-    .from("kantin_products")
-    .select("id,name,category,price,cost_price,track_stock,stock,low_stock_threshold,is_active")
-    .order("category")
-    .order("name");
+  const productsRes = await getProducts();
 
   const readError = firstError(productsRes);
   if (readError) {
