@@ -15,9 +15,9 @@ import {
 import { summarizeSales } from "@/lib/kantin";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import type { Booking } from "@/lib/types";
-import { Clock, Receipt, TriangleAlert, Wallet } from "lucide-react";
+import { ClipboardList, Clock, Receipt, TriangleAlert, Wallet } from "lucide-react";
 import Link from "next/link";
-import Shuttlecock from "@/components/icons/Shuttlecock";
+
 import StatCard from "@/components/app/StatCard";
 import LapanganTerpakai from "@/components/app/LapanganTerpakai";
 import DailyReportNudge from "@/components/app/DailyReportNudge";
@@ -286,7 +286,7 @@ async function DashboardData() {
       <div className="grid gap-3 sm:grid-cols-5">
         <StatCard
           className="sm:col-span-2"
-          icon={Shuttlecock}
+          icon={ClipboardList}
           label="Booking hari ini"
           value={bookings.length}
           sub={bookingSub}

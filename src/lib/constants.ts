@@ -14,8 +14,13 @@ export const VENUE = {
   instagram: "centrum_badminton_arena",
   facebook: "Centrum Badminton Arena",
   mapsQuery: "Centrum+Badminton+Arena+Cempaka+Arum+Cirebon",
-  /** Fallback when GOOGLE_PLACES_API_KEY is not configured */
-  fallbackRating: { score: 4.7, total: 59 },
+  /**
+   * Fallback when GOOGLE_PLACES_API_KEY is not configured (or the API
+   * fails). Live value syncs automatically once the key + place ID are
+   * set — see src/lib/rating.ts. Count last confirmed on Google: 62
+   * (was 59). Update this number if the fallback is ever seen stale again.
+   */
+  fallbackRating: { score: 4.7, total: 62 },
 } as const;
 
 export const FACILITIES = [
