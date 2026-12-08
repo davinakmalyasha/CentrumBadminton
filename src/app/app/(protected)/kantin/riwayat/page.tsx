@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { createClient, proxyFetch } from "@/lib/proxy/client";
+import { getRole } from "@/lib/guard";
 import { PROXY_PREFIX } from "@/lib/env";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
 import Link from "next/link";
@@ -128,7 +129,7 @@ async function RiwayatData({ date }: { date: string }) {
   const next = addDaysISO(date, 1);
 
   const supabase = await createClient();
-  const [salesRes, ownerRes] = await Promise.all([
+  const [salesRes, isOwner] = await Promise.all([
 supabase
       .from("kantin_sales")
       .select(
@@ -138,9 +139,9 @@ supabase
       .lt("created_at", `${next}T00:00:00+07:00`)
       .order("created_at", { ascending: false })
       .limit(1000),
-    supabase.rpc("is_owner"),
+    getRole().then((r) => r === "owner"),
   ]);
-  const owner = ownerRes.data === true;
+  const owner = isOwner;
 
   // Voided sales stay in this list -- it is the record of what happened --
   // but they are not part of the day's takings. Counting them was possible

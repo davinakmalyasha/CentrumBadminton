@@ -31,9 +31,14 @@ async function requireUser() {
   return { supabase, user };
 }
 
-async function isOwner(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data } = await supabase.rpc("is_owner");
-  return data === true;
+/**
+ * Owner check from the live /v1/auth/me profile (requireUser's cached
+ * getUser), not a second is_owner RPC. The backend still enforces
+ * RequireOwner independently on every write, so this is the fast UI gate,
+ * not the security boundary.
+ */
+function isOwner(user: { role?: string } | null | undefined) {
+  return user?.role === "owner";
 }
 
 async function getActivePricing(
@@ -169,11 +174,11 @@ export async function createBooking(
   }
 
   // Validate against operating hours + resolve owner & customer in parallel
-  const [pricing, owner, customerId] = await Promise.all([
+  const [pricing, customerId] = await Promise.all([
     getActivePricing(supabase, dateISO),
-    isOwner(supabase),
     upsertCustomerByPhone(supabase, name, phoneRaw),
   ]);
+  const owner = isOwner(user);
 
   if (startH < pricing.openHour || endH > pricing.closeHour) {
     return {
@@ -314,8 +319,8 @@ export async function applyVenueHours(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const { supabase } = await requireUser();
-  if (!(await isOwner(supabase))) {
+  const { user } = await requireUser();
+  if (!isOwner(user)) {
     return { error: "Hanya owner yang bisa mengubah jam operasional." };
   }
   const openTime = String(formData.get("open_time") ?? "").trim();
@@ -350,8 +355,8 @@ export async function deleteBooking(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const { supabase } = await requireUser();
-  if (!(await isOwner(supabase)))
+  const { supabase, user } = await requireUser();
+  if (!isOwner(user))
     return { error: "Hanya owner yang bisa membatalkan booking." };
 
   const id = String(formData.get("booking_id") ?? "");
@@ -675,8 +680,8 @@ export async function deletePayment(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const { supabase } = await requireUser();
-  if (!(await isOwner(supabase)))
+  const { supabase, user } = await requireUser();
+  if (!isOwner(user))
     return { error: "Hanya owner yang bisa menghapus pembayaran." };
 
   const id = String(formData.get("payment_id") ?? "");
@@ -696,7 +701,7 @@ export async function deletePayment(
 
 async function requireOwner() {
   const { supabase, user } = await requireUser();
-  if (!(await isOwner(supabase))) {
+  if (!isOwner(user)) {
     throw new Error("FORBIDDEN");
   }
   return { supabase, user };
@@ -1464,8 +1469,7 @@ export async function createStaff(
     if (!user) {
       return { error: "Sesi owner tidak ditemukan atau sudah kedaluwarsa. Masuk kembali lalu buat akun." };
     }
-    const { data: owner } = await supabase.rpc("is_owner");
-    if (owner !== true) return { error: "Hanya owner." };
+    if (user.role !== "owner") return { error: "Hanya owner." };
   } catch {
     return { error: "Sesi owner tidak dapat divalidasi. Coba lagi atau masuk kembali." };
   }

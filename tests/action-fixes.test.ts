@@ -71,7 +71,7 @@ describe("createPricingRule", () => {
     const inserted: Array<Record<string, unknown>> = [];
     mocks.createClient.mockResolvedValue({
       auth: {
-        getUser: async () => ({ data: { user: { id: "owner-1" } } }),
+        getUser: async () => ({ data: { user: { id: "owner-1", role: "owner" } } }),
       },
       rpc: vi.fn(async (name: string) => {
         if (name === "is_owner") return { data: true, error: null };
@@ -179,7 +179,7 @@ describe("extendSeries", () => {
 
     mocks.createClient.mockResolvedValue({
       auth: {
-        getUser: async () => ({ data: { user: { id: "owner-1" } } }),
+        getUser: async () => ({ data: { user: { id: "owner-1", role: "owner" } } }),
       },
       rpc: vi.fn(async (name: string) => {
         if (name === "is_owner") return { data: true, error: null };
