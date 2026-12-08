@@ -39,10 +39,18 @@ export default function ChatWidget() {
   const [clearing, setClearing] = useState(false);
   // Honesty banner: offline fallback replies + failed server wipes.
   const [notice, setNotice] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
 
+  // Autoscroll scoped to the transcript only. The old
+  // bottomRef.scrollIntoView({behavior:"smooth"}) also animated the PAGE
+  // scroll and raced the compositor: mid-send the transcript painted
+  // blank tiles (header/messages invisible, only the form painted) until
+  // the animation settled. scrollTo on the transcript itself is instant,
+  // never touches page scroll, and cannot leave unpainted tiles.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (!open) return;
+    const el = transcriptRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages, pending, open]);
 
   useEffect(() => {
@@ -231,7 +239,7 @@ export default function ChatWidget() {
               </button>
             </div>
           </div>
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div ref={transcriptRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && (
               <div className="rounded-xl bg-slate-50 p-4 text-center">
                 <p className="text-sm font-semibold text-navy-800">Halo! Mau tanya jadwal atau harga?</p>
@@ -285,7 +293,6 @@ export default function ChatWidget() {
                 </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
           {notice && (
             <p role="status" className="border-t border-amber-200 bg-amber-50 px-4 py-1.5 text-[11px] font-semibold text-amber-800">

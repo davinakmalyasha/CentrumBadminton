@@ -56,12 +56,16 @@ export default function AiChat({
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const localInputRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = externalInputRef ?? localInputRef;
 
+  // Autoscroll scoped to the transcript only — scrollIntoView would also
+  // animate the page scroll (same blank-tile/mid-send jump the landing
+  // widget had).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const el = transcriptRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages, pending]);
 
   useEffect(() => {
@@ -274,6 +278,7 @@ export default function AiChat({
         role="log"
         aria-live="polite"
         aria-label="Riwayat chat"
+        ref={transcriptRef}
         className="manager-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4"
       >
         {messages.length === 0 && (
@@ -359,7 +364,7 @@ export default function AiChat({
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
+
       </div>
 
       {lastIsError && !pending && (
