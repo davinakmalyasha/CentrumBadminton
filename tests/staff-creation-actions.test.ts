@@ -32,7 +32,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.createClient.mockResolvedValue({
     auth: {
-      getUser: async () => ({ data: { user: { id: "owner-1", email: "owner@example.com" } } }),
+      getUser: async () => ({
+        data: { user: { id: "owner-1", email: "owner@example.com", role: "owner" } },
+      }),
     },
     rpc: async () => ({ data: true, error: null }),
   });

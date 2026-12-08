@@ -16,14 +16,17 @@ async function requireUser() {
   return { supabase, user };
 }
 
-async function isOwner(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data } = await supabase.rpc("is_owner");
-  return data === true;
+/**
+ * Owner check from the live /me profile (requireUser's cached getUser),
+ * not a second is_owner RPC. Backend RequireOwner re-checks on write.
+ */
+function isOwner(user: { role?: string } | null | undefined) {
+  return user?.role === "owner";
 }
 
 async function requireOwner() {
   const { supabase, user } = await requireUser();
-  if (!(await isOwner(supabase))) throw new Error("FORBIDDEN");
+  if (!isOwner(user)) throw new Error("FORBIDDEN");
   return { supabase, user };
 }
 

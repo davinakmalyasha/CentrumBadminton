@@ -204,13 +204,12 @@ export async function GET(request: Request) {
       { status: 429 }
     );
   }
-  // Financial exports are owner-only, using the same role check the report
-  // pages use (`is_owner`, which resolves the session user's role). A
-  // pegawai used to be allowed through with their own rows, but the
-  // buttons are hidden for staff now and the route must not be a second,
-  // weaker entrance to the tenant's financial history.
-  const { data: isOwner } = await supabase.rpc("is_owner");
-  if (isOwner !== true) {
+  // Financial exports are owner-only, from the live /me role (same source
+  // the report pages use). A pegawai used to be allowed through with their
+  // own rows, but the buttons are hidden for staff now and the route must
+  // not be a second, weaker entrance to the tenant's financial history.
+  // Backend RequireOwner re-checks on the data reads regardless.
+  if (user.role !== "owner") {
     return NextResponse.json(
       { error: "Ekspor laporan keuangan hanya untuk owner." },
       { status: 403 }

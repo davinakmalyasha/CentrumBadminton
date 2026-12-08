@@ -27,10 +27,12 @@ export async function askAi(
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  // Any resolved /me user is staff (session + active profile required).
+  // Role allowlist is explicit in case /me ever returns a non-staff type;
+  // the backend re-checks role + quota before any model call anyway.
   if (!user) return { error: "Hanya staff yang bisa memakai AI. Silakan login." };
-  const { data: isOwner } = await supabase.rpc("is_owner");
-  const { data: isStaff } = await supabase.rpc("is_staff");
-  if (isOwner !== true && isStaff !== true) return { error: "Hanya staff yang bisa memakai AI." };
+  if (user.role !== "owner" && user.role !== "pegawai")
+    return { error: "Hanya staff yang bisa memakai AI." };
 
   // Cost guards: 10/menit + 150/hari per user (local in-memory, proxy also caps per-role 20/80/150)
   const rlMin = await rateLimitDistributed(`ai:min:${user.id}`, 10, 60_000);
@@ -109,8 +111,10 @@ export async function buildClosingReport(
   dateArg?: string
 ): Promise<{ text?: string; error?: string }> {
   const supabase = await createClient();
-  const { data: flag } = await supabase.rpc("is_owner");
-  if (flag !== true) return { error: "Hanya owner." };
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user?.role !== "owner") return { error: "Hanya owner." };
 
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateArg ?? "") ? dateArg! : todayISO();
 
