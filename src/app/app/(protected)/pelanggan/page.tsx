@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { createClient } from "@/lib/proxy/client";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
 import { MessageCircle, Phone, UserX } from "lucide-react";
@@ -42,12 +42,18 @@ export default async function PelangganPage() {
   );
 }
 
-async function CustomerCount() {
+/** One customers read per request, shared by subtitle count + list. */
+const getCustomers = cache(async () => {
   const supabase = await createClient();
-  const customersRes = await supabase
+  return supabase
     .from("customers")
-    .select("id")
+    .select("id,name,phone,notes,no_show_count")
+    .order("name")
     .limit(200);
+});
+
+async function CustomerCount() {
+  const customersRes = await getCustomers();
   const count = (customersRes.data ?? []).length;
   return (
     <>
@@ -87,11 +93,7 @@ async function CustomerList() {
   const supabase = await createClient();
 
   const [customersRes, statsRes] = await Promise.all([
-    supabase
-      .from("customers")
-      .select("id,name,phone,notes,no_show_count")
-      .order("name")
-      .limit(200),
+    getCustomers(),
     // Aggregated server-side (excludes cancelled & no-show) — replaces the
     // previous 2000-row booking fetch + JS tally.
     supabase.rpc("customer_stats"),

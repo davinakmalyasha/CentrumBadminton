@@ -45,8 +45,7 @@ export default function AiPage() {
 }
 
 async function RoleSubtitle() {
-  await requireStaffPage();
-  const role = await getRole();
+  const [, role] = await Promise.all([requireStaffPage(), getRole()]);
   return (
     <p className="truncate text-[11px] font-medium text-zinc-500 sm:whitespace-normal dark:text-zinc-400">
       {role === "owner"
@@ -57,8 +56,7 @@ async function RoleSubtitle() {
 }
 
 async function AiChatIsland() {
-  await requireStaffPage();
-  const role = await getRole();
+  const [, role] = await Promise.all([requireStaffPage(), getRole()]);
   return <AiChat role={role} />;
 }
 

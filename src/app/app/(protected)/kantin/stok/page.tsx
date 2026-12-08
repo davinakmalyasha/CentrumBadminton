@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { requireOwnerPage } from "@/lib/guard";
 import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
@@ -76,12 +76,17 @@ export default async function KantinStokPage() {
   );
 }
 
-async function TrackedCount() {
+/** One products read per request, shared by subtitle count + list. */
+const getProducts = cache(async () => {
   const supabase = await requireOwnerPage();
-  const productsRes = await supabase
+  return supabase
     .from("kantin_products")
-    .select("track_stock")
+    .select("id,name,track_stock,stock,low_stock_threshold")
     .order("name");
+});
+
+async function TrackedCount() {
+  const productsRes = await getProducts();
   const tracked = ((productsRes.data ?? []) as Array<{ track_stock: boolean }>).filter(
     (p) => p.track_stock
   ).length;
@@ -139,10 +144,7 @@ function StokFallback() {
 async function StokData() {
   const supabase = await requireOwnerPage();
   const [productsRes, movementsRes] = await Promise.all([
-    supabase
-      .from("kantin_products")
-      .select("id,name,track_stock,stock,low_stock_threshold")
-      .order("name"),
+    getProducts(),
     supabase
       .from("kantin_stock_movements")
       .select("id,product_id,product,delta,reason,note,created_at")

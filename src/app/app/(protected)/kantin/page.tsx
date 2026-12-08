@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { createClient } from "@/lib/proxy/client";
 import { getRole } from "@/lib/guard";
 import { DataUnavailable, EmptyState, firstError } from "@/components/app/EmptyState";
@@ -62,14 +63,18 @@ function PosFallback() {
 }
 
 async function KantinData() {
-  const isOwner = (await getRole()) === "owner";
+  // Legalizes the clock read below (today) under Cache Components.
+  await connection();
   const supabase = await createClient();
 
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
   }).format(new Date());
 
-  const [productsRes, bookingsRes] = await Promise.all([
+  // Role runs concurrently with the reads (previously serialized in
+  // front of them); it is only needed for the empty-catalogue copy.
+  const [isOwner, productsRes, bookingsRes] = await Promise.all([
+    getRole().then((r) => r === "owner"),
     supabase
       .from("kantin_products")
       .select("id,name,category,price,track_stock,stock,low_stock_threshold")
