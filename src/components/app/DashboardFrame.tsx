@@ -12,7 +12,7 @@ import {
   Timer,
   Wallet,
 } from "lucide-react";
-import Shuttlecock from "@/components/icons/Shuttlecock";
+import { ClipboardList } from "lucide-react";
 import StatCard from "@/components/app/StatCard";
 import { ValueBar } from "@/components/app/PageSkeleton";
 import { useRole } from "@/components/app/RoleContext";
@@ -130,7 +130,7 @@ export function DashboardFallback() {
       <div className="grid gap-3 sm:grid-cols-5">
         <StatCard
           className="sm:col-span-2"
-          icon={Shuttlecock}
+          icon={ClipboardList}
           label="Booking hari ini"
           value={<ValueBar className="h-6 w-10" />}
           sub={<ValueBar className="h-3 w-32 max-w-full" />}
