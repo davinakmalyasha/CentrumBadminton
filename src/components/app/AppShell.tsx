@@ -150,7 +150,11 @@ export default function AppShell({
         tabIndex={-1}
         className="mx-auto max-w-3xl px-4 pt-4 pb-28 focus:outline-none lg:max-w-7xl lg:px-6 lg:pb-12 2xl:max-w-[1700px]"
       >
-        {children}
+        {/* Keyed by pathname so the shared page entrance replays per route
+            (search-param changes within a route keep the same key). */}
+        <div key={pathname ?? undefined} className="manager-page-enter">
+          {children}
+        </div>
       </main>
 
       {/* Bottom bar — mobile only; the desktop rail owns navigation. Menu

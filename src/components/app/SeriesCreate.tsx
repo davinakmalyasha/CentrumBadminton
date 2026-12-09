@@ -40,7 +40,11 @@ export default function SeriesCreate({
       </div>
 
       <div id="member-form">
-        {open && <SeriesForm courts={courts} today={today} />}
+        {open && (
+          <div className="manager-rise">
+            <SeriesForm courts={courts} today={today} />
+          </div>
+        )}
       </div>
     </div>
   );

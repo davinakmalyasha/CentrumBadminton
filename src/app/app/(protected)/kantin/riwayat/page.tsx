@@ -4,7 +4,7 @@ import { getRole } from "@/lib/guard";
 import { PROXY_PREFIX } from "@/lib/env";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import { addDaysISO, formatDateID, formatIDR, todayISO } from "@/lib/availability";
 import { isLiveSale, summarizeSales } from "@/lib/kantin";
 import VoidSaleButton from "@/components/app/kantin/VoidSaleButton";
@@ -211,11 +211,17 @@ supabase
       )}
 
       {rawSales.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+        <div className="manager-rise rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+          <span
+            aria-hidden="true"
+            className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+          >
+            <Inbox className="h-5 w-5" strokeWidth={1.75} />
+          </span>
           Belum ada penjualan di tanggal ini.
-        </p>
+        </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="manager-stagger space-y-2">
 {ordered.map((s) => {
             const items = (s.kantin_sale_items ?? []) as SRow["kantin_sale_items"];
             const time = new Intl.DateTimeFormat("id-ID", {

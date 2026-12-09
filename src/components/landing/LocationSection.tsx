@@ -59,7 +59,7 @@ export default function LocationSection({
               href={mapsDirectionsUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-accent-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-accent-500/25 transition hover:bg-accent-600"
+              className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-accent-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-accent-500/25 transition hover:bg-accent-600 active:scale-[0.98] motion-reduce:transition-none"
             >
               <Map className="h-4 w-4" />
               {t.location.ctaMaps}            </a>

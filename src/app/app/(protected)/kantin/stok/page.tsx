@@ -195,7 +195,7 @@ async function StokData() {
             Belum ada produk dengan pelacakan stok — aktifkan di Produk Kantin.
           </p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="manager-stagger space-y-2">
             {tracked.map((p) => (
               <li key={p.id} className="rounded-xl bg-zinc-100 p-3 dark:bg-zinc-800">
                 <div className="flex items-center justify-between gap-2">

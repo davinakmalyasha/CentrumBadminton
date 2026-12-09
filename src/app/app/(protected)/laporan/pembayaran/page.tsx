@@ -414,7 +414,7 @@ async function PembayaranData({
             Tagihan dari 60 hari terakhir yang masih kurang. Pilih tanggal
             lain di atas untuk melihat semuanya.
           </p>
-          <ul className="space-y-2.5">{outstandingOnly.map((b) => renderBooking(b, true))}</ul>
+          <ul className="manager-stagger space-y-2.5">{outstandingOnly.map((b) => renderBooking(b, true))}</ul>
         </section>
       ) : null}
 
@@ -430,7 +430,7 @@ async function PembayaranData({
             action={{ href: "/app/booking/baru", label: "Catat booking" }}
           />
         ) : (
-          <ul className="space-y-2.5">{bookings.map((b) => renderBooking(b, false))}</ul>
+          <ul className="manager-stagger space-y-2.5">{bookings.map((b) => renderBooking(b, false))}</ul>
         )}
       </section>
 

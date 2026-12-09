@@ -48,7 +48,7 @@ const FALLBACK_PRICING: PricingInfo = {
 /** Static shell fallback while the live data hole resolves — sized to
  *  roughly match the hero + board so the swap doesn't shift layout. */
 function LandingSkeleton() {
-  const block = "rounded-lg bg-sky-brand-200/50 motion-safe:animate-pulse";
+  const block = "landing-shimmer rounded-lg bg-sky-brand-200/50";
   return (
     <div aria-busy="true">
       <span role="status" className="sr-only">

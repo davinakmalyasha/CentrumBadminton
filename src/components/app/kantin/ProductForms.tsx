@@ -231,7 +231,7 @@ export function EditProductRow({
       </div>
 
       {open && (
-        <form action={editAction} className="mt-3 space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+        <form action={editAction} className="manager-rise mt-3 space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
           <input type="hidden" name="product_id" value={product.id} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="sm:col-span-2">

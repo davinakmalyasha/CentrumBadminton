@@ -168,7 +168,7 @@ async function SeriesData() {
             body="Tekan “Member baru” di atas untuk membuat jadwal rutin mingguan — slotnya dibuat otomatis, tanpa booking satu per satu."
           />
         ) : (
-          <ul className="space-y-2.5">
+          <ul className="manager-stagger space-y-2.5">
             {series.map((s) => {
               const count = futureCount.get(s.id) ?? 0;
               return (

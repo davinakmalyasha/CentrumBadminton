@@ -17,7 +17,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
+    <div className="landing-enter flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
       <Shuttlecock
         className="h-12 w-12 text-accent-500"
         strokeWidth={1.5}

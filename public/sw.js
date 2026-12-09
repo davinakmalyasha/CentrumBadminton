@@ -1,5 +1,5 @@
 /* Centrum Badminton Arena — minimal hand-rolled service worker */
-const CACHE = "cba-v9";
+const CACHE = "cba-v10";
 // Static offline shell: HTML + its stylesheet, both precached at install
 // (the old /offline route depended on the Tailwind stylesheet, which is
 // exactly what fails to load while offline). Inline <style> cannot be

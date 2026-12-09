@@ -272,7 +272,7 @@ async function JadwalData({ date }: { date: string }) {
            look for tomorrow's provisional bookings — the Booking Baru
            form even tells them to confirm "dari tombol Confirm di
            jadwal", which did not exist until now. */
-        <ul className="space-y-2">
+        <ul className="manager-stagger space-y-2">
           {[...bookingBlocks]
             .sort(
               (a, b) => minutesOf(a.startTime) - minutesOf(b.startTime)

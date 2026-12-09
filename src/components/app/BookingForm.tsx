@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Clock,
   Footprints,
+  LoaderCircle,
   MessageCircle,
   User,
 } from "lucide-react";
@@ -120,7 +121,7 @@ export default function BookingForm({
     "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold";
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="manager-stagger space-y-4">
       {/* Hidden mirrors exist only for state set by buttons/selects without
           a native name. Time selects carry their own names, so they must NOT
           be mirrored here — duplicate ids made the <label htmlFor> point at
@@ -472,7 +473,7 @@ export default function BookingForm({
             </div>
 
             {state.error && (
-              <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 dark:bg-red-950/40 dark:text-red-400">
+              <p className="manager-toast-in mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 dark:bg-red-950/40 dark:text-red-400">
                 {state.error}
               </p>
             )}
@@ -482,7 +483,11 @@ export default function BookingForm({
               disabled={pending}
               className="manager-tap mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-2.5 text-sm font-black text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-500 disabled:opacity-50"
             >
-              <Check className="h-4 w-4" aria-hidden="true" />
+              {pending ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="h-4 w-4" aria-hidden="true" />
+              )}
               {pending ? "Menyimpan…" : "Buat Booking Baru"}
             </button>
 

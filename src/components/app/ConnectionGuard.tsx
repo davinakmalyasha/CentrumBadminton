@@ -47,7 +47,7 @@ export default function ConnectionGuard() {
     <div className="pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top))] z-[70] flex justify-center px-4">
       <div
         role="alert"
-        className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-amber-300 bg-amber-50 py-2 pr-2 pl-4 text-[13px] font-semibold text-amber-800 shadow-lg shadow-amber-900/10 dark:border-amber-900/60 dark:bg-amber-950/90 dark:text-amber-200"
+        className="manager-toast-in pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-amber-300 bg-amber-50 py-2 pr-2 pl-4 text-[13px] font-semibold text-amber-800 shadow-lg shadow-amber-900/10 dark:border-amber-900/60 dark:bg-amber-950/90 dark:text-amber-200"
       >
         <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="truncate">

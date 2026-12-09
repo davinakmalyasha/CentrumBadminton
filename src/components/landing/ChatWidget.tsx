@@ -144,7 +144,7 @@ export default function ChatWidget() {
     <>
       {/* Onboarding highlight — big, pointing at FAB */}
       {showHint && !open && (
-        <div className="fixed bottom-24 right-4 z-40 max-w-[280px] animate-in fade-in slide-in-from-bottom-2">
+        <div className="chat-bubble-in fixed bottom-24 right-4 z-40 max-w-[280px]">
           <div className="relative rounded-2xl border border-amber-200 bg-white p-3 pr-9 shadow-xl shadow-navy-900/15">
             <p className="text-sm font-bold leading-tight text-navy-900">Mau tanya seputar Centrum? Chat di sini!</p>
             <p className="mt-1 text-xs leading-tight text-navy-700/70">Jadwal, harga, cara booking — jawab instan.</p>
@@ -176,7 +176,7 @@ export default function ChatWidget() {
         }}
         aria-label={open ? "Tutup chat" : "Buka chat"}
         aria-expanded={open}
-        className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-xl ring-1 ring-black/5 transition hover:scale-105 md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:h-14 md:w-14"
+        className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-xl ring-1 ring-black/5 transition hover:scale-105 active:scale-95 motion-reduce:transition-none md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:h-14 md:w-14"
       >
         {/* Logo as chat icon — perfect circle badge */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -196,7 +196,7 @@ export default function ChatWidget() {
       {/* Vertical side chat — Render-like, right bottom, with open/close transition */}
       <div
         aria-hidden={!open}
-        className={`fixed z-50 flex flex-col overflow-hidden border bg-white shadow-2xl transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+        className={`fixed z-50 flex flex-col overflow-hidden border bg-white shadow-2xl transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
           open
             ? "pointer-events-auto translate-y-0 opacity-100"
             : "pointer-events-none translate-y-4 opacity-0"
@@ -249,7 +249,7 @@ export default function ChatWidget() {
                       key={s}
                       type="button"
                       onClick={() => void send(s)}
-                      className="min-h-[40px] rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-navy-700 hover:border-accent-400"
+                      className="min-h-[40px] rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-navy-700 transition hover:border-accent-400 active:scale-95"
                     >
                       {s}
                     </button>
@@ -269,7 +269,7 @@ export default function ChatWidget() {
               </div>
             )}
             {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div key={i} className={`chat-bubble-in flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                 <div
                   className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${
                     m.role === "user" ? "rounded-br-md bg-navy-800 text-white" : "rounded-bl-md bg-slate-100 text-navy-900"
@@ -280,7 +280,7 @@ export default function ChatWidget() {
               </div>
             ))}
             {pending && (
-              <div className="flex justify-start">
+              <div className="chat-bubble-in flex justify-start">
                 <div className="rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3">
                   {/* Typing dots — same indicator as the owner AI chat
                       (manager-dot stagger in globals.css). */}
@@ -312,12 +312,12 @@ export default function ChatWidget() {
               placeholder="Tanya jadwal, harga, cara booking…"
               disabled={pending}
               autoFocus={open}
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-base focus:border-sky-brand-400 focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-base transition focus:border-sky-brand-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={pending || !input.trim() || wordCount(input) > MAX_WORDS}
-              className="rounded-xl bg-navy-800 px-5 py-3 text-sm font-black text-white hover:bg-navy-700 disabled:opacity-50"
+              className="rounded-xl bg-navy-800 px-5 py-3 text-sm font-black text-white transition hover:bg-navy-700 active:scale-95 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>
