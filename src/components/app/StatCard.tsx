@@ -20,7 +20,7 @@ export default function StatCard({
 }) {
   const classes = `rounded-2xl border border-zinc-200 bg-white p-4 transition dark:border-zinc-800 dark:bg-zinc-900${
     href
-      ? " manager-tap hover:border-zinc-400 dark:hover:border-zinc-600"
+      ? " manager-tap hover:-translate-y-0.5 hover:border-zinc-400 hover:shadow-sm dark:hover:border-zinc-600"
       : ""
   }${className ? ` ${className}` : ""}`;
   const content = (

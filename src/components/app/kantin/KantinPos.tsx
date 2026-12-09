@@ -163,7 +163,7 @@ export default function KantinPos({
           <div
             role="status"
             aria-live="polite"
-            className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-white shadow-xl dark:border-zinc-600 dark:bg-zinc-800 lg:max-w-7xl 2xl:max-w-[1700px]"
+            className="manager-toast-in mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-white shadow-xl dark:border-zinc-600 dark:bg-zinc-800 lg:max-w-7xl 2xl:max-w-[1700px]"
           >
             <span className="min-w-0 flex-1 truncate">
               {removed.name} dihapus dari keranjang.
@@ -211,11 +211,17 @@ export default function KantinPos({
 
       {/* Product grid */}
       {products.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+        <div className="manager-rise rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+          <span
+            aria-hidden="true"
+            className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+          >
+            <ShoppingBasket className="h-5 w-5" strokeWidth={1.75} />
+          </span>
           Katalog kosong — owner bisa menambah produk di menu Kantin Produk.
-        </p>
+        </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="manager-stagger grid grid-cols-2 gap-2 sm:grid-cols-3">
           {visible.map((p) => {
             const inCart = cart[p.id] ?? 0;
             const out = soldOut(p);
@@ -266,12 +272,12 @@ export default function KantinPos({
 
       {/* Success banner */}
       {success && (
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <div role="status" className="manager-toast-in rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
           Penjualan tercatat: {success.message}
         </div>
       )}
       {state.error && (
-        <div role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 dark:bg-red-950/40 dark:text-red-300">
+        <div role="alert" className="manager-toast-in rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 dark:bg-red-950/40 dark:text-red-300">
           {state.error}
         </div>
       )}
@@ -281,7 +287,7 @@ export default function KantinPos({
           The mobile offset clears the 60px bottom nav plus the home
           indicator. */}
       {count > 0 && (
-        <div className="fixed inset-x-0 z-40 bottom-[calc(3.75rem_+_env(safe-area-inset-bottom))] lg:bottom-0 lg:left-64">
+        <div className="manager-rise fixed inset-x-0 z-40 bottom-[calc(3.75rem_+_env(safe-area-inset-bottom))] lg:bottom-0 lg:left-64">
           <div className="mx-auto max-w-3xl px-4 pb-2 lg:max-w-7xl lg:px-6 lg:pb-3 2xl:max-w-[1700px]">
             <form
               ref={barRef}
@@ -348,7 +354,7 @@ export default function KantinPos({
                 {details ? "− Sembunyikan detail" : "+ Nama pembeli / catatan / booking (opsional)"}
               </button>
               {details && (
-                <div className="mt-2 space-y-1.5">
+                <div className="manager-rise mt-2 space-y-1.5">
                   <input
                     name="customer_name"
                     aria-label="Nama pembeli (opsional)"

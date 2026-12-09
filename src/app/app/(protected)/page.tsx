@@ -39,7 +39,7 @@ type Row = Booking & { courts: { name: string } | null };
  */
 export default function DashboardPage() {
   return (
-    <div className="manager-rise space-y-5">
+    <div className="space-y-5">
       <TodayHeading />
 
       <QuickActions />

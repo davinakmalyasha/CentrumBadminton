@@ -71,7 +71,7 @@ export default function SocialSection({
             href={reviewsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-navy-800 transition hover:bg-ice-200"
+            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-navy-800 transition hover:bg-ice-200 active:scale-[0.98] motion-reduce:transition-none"
           >
             <span className="font-black text-[#4285F4]">G</span> {t.reviews.ctaGoogle}
           </a>

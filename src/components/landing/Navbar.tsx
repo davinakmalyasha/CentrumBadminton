@@ -54,7 +54,7 @@ export default function Navbar({ lang }: { lang: Lang }) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={lang === "id" ? "Chat WhatsApp" : "Chat on WhatsApp"}
-            className="rounded-xl bg-accent-500 px-3.5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-accent-600 sm:px-4 sm:py-2"
+            className="rounded-xl bg-accent-500 px-3.5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-accent-600 active:scale-[0.98] motion-reduce:transition-none sm:px-4 sm:py-2"
           >
             <span className="sm:hidden">WA</span>
             <span className="hidden sm:inline">{VENUE.shortName} · WA</span>

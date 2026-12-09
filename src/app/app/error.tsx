@@ -18,7 +18,7 @@ export default function AppError({
   }, [error]);
 
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
+    <div className="manager-page-enter flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
       <ServerCrash className="h-12 w-12 text-rose-500" strokeWidth={1.5} />
       <div>
         <h1 className="text-xl font-black text-zinc-900 dark:text-zinc-50">

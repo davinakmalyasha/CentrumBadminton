@@ -127,7 +127,7 @@ export default function AiChatPopover({
               }
             : undefined
         }
-        className={`fixed z-[60] flex flex-col overflow-hidden overscroll-contain rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/10 transition-[opacity,transform,visibility] duration-200 ease-out dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40 ${
+        className={`fixed z-[60] flex flex-col overflow-hidden overscroll-contain rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/10 transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40 ${
           shown
             ? "visible translate-x-0 opacity-100"
             : "invisible pointer-events-none translate-x-4 opacity-0"

@@ -318,3 +318,263 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* ---- Motion polish (decorative only; CSS/Tailwind only, no motion lib) ----
+   Transform/opacity only, short durations, `backwards` fill so a finished
+   entrance never pins a transform on the element (press states below and
+   Tailwind translate/scale utilities keep working). Every animation here
+   is disabled under prefers-reduced-motion in the block at the end. */
+
+/* Page / section entrance */
+@keyframes motion-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.manager-page-enter {
+  animation: motion-page-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Capped stagger for card/list containers: children beyond the 8th share
+   the last delay instead of trailing off indefinitely down a long list. */
+.manager-stagger > * {
+  animation: motion-page-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.manager-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.manager-stagger > *:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.manager-stagger > *:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.manager-stagger > *:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+.manager-stagger > *:nth-child(5) {
+  animation-delay: 140ms;
+}
+
+.manager-stagger > *:nth-child(6) {
+  animation-delay: 175ms;
+}
+
+.manager-stagger > *:nth-child(7) {
+  animation-delay: 210ms;
+}
+
+.manager-stagger > *:nth-child(8) {
+  animation-delay: 245ms;
+}
+
+.manager-stagger > *:nth-child(n + 9) {
+  animation-delay: 280ms;
+}
+
+/* Inline banners / toast-like pills that mount conditionally */
+@keyframes motion-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.manager-toast-in {
+  animation: motion-toast-in 0.2s ease-out backwards;
+}
+
+/* Chat message bubbles (landing widget + manager AI). Transform on the
+   bubble row only — never on the panel or the transcript container, so
+   the scoped transcript autoscroll (scrollTop = scrollHeight) is
+   unaffected: transforms do not change layout height. */
+@keyframes motion-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chat-bubble-in {
+  animation: motion-bubble-in 0.22s ease-out backwards;
+}
+
+/* Shimmer sweep over skeleton blocks (layout identical to those blocks;
+   only the surface treatment changes from a flat pulse). The base colour
+   still comes from the block's own bg-* utilities. */
+@keyframes motion-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.manager-shimmer,
+.landing-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 25%,
+    rgb(255 255 255 / 0.5) 50%,
+    transparent 75%
+  );
+  background-size: 220% 100%;
+  animation: motion-shimmer 1.5s ease-in-out infinite;
+}
+
+.dark .manager-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 25%,
+    rgb(255 255 255 / 0.09) 50%,
+    transparent 75%
+  );
+}
+
+/* Landing hero entrance (above-the-fold only; no scroll observer exists
+   in this codebase, and none is introduced — below-fold sections keep
+   their existing hover states). Colours/layout/copy untouched, and the
+   `color-scheme: only light` pin on body above is deliberately intact. */
+@keyframes motion-landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.landing-enter {
+  animation: motion-landing-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.landing-delay-1 {
+  animation-delay: 0.07s;
+}
+
+.landing-delay-2 {
+  animation-delay: 0.14s;
+}
+
+.landing-delay-3 {
+  animation-delay: 0.21s;
+}
+
+.landing-delay-4 {
+  animation-delay: 0.28s;
+}
+
+.landing-delay-5 {
+  animation-delay: 0.35s;
+}
+
+/* Manager micro-interactions, scoped to the manager subtree so the
+   landing's buttons/links are untouched. Most manager buttons already
+   carry a Tailwind `transition`; this normalises the property list to
+   include the transform family (incl. the individual translate/scale
+   properties Tailwind v4 uses) so press feedback animates everywhere,
+   including buttons that had no `transition` class at all. */
+#manager-root button {
+  transition:
+    transform 0.16s ease-out,
+    translate 0.16s ease-out,
+    scale 0.16s ease-out,
+    rotate 0.16s ease-out,
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+/* Individual `scale` property (not `transform`) so the press effect can
+   never clobber a translate-based centring transform on the same button. */
+#manager-root button:not(:disabled):active {
+  scale: 0.98;
+}
+
+#manager-root input,
+#manager-root select,
+#manager-root textarea {
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+/* Thin scrollbars for manager scroll containers only. `.manager-scroll`
+   keeps its existing rule above; the page canvas itself is reached via
+   html:has(#manager-root) (same scoping trick as the dark canvas rule).
+   The landing has no #manager-root, so it is never matched. */
+#manager-root,
+#manager-root *,
+html:has(#manager-root) {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(161 161 170 / 0.45) transparent;
+}
+
+html:has(#manager-root)::-webkit-scrollbar {
+  width: 8px;
+}
+
+html:has(#manager-root)::-webkit-scrollbar-thumb {
+  background: rgb(161 161 170 / 0.45);
+  border-radius: 999px;
+}
+
+#manager-root *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+#manager-root *::-webkit-scrollbar-thumb {
+  background: rgb(161 161 170 / 0.45);
+  border-radius: 999px;
+}
+
+#manager-root *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .manager-page-enter,
+  .manager-stagger > *,
+  .manager-toast-in,
+  .chat-bubble-in,
+  .landing-enter,
+  .manager-shimmer,
+  .landing-shimmer {
+    animation: none;
+  }
+
+  #manager-root button:not(:disabled):active {
+    scale: none;
+  }
+}

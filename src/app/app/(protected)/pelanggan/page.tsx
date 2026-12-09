@@ -138,7 +138,7 @@ async function CustomerList() {
           action={{ href: "/app/booking/baru", label: "Catat booking pertama" }}
         />
       ) : (
-        <ul className="space-y-2">
+        <ul className="manager-stagger space-y-2">
           {customers.map((c) => {
             const s = stats.get(c.id);
             const wa = `https://wa.me/62${c.phone.replace(/^62/, "").replace(/^0/, "")}`;

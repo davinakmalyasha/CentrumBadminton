@@ -226,7 +226,7 @@ async function RiwayatContent() {
             </p>
           )}
 
-          <ul className="space-y-2.5">
+          <ul className="manager-stagger space-y-2.5">
             {bookings.map((b) => {
               const price = Number(b.override_price ?? b.computed_price);
               const paid = paidByBooking.get(b.id) ?? 0;

@@ -25,6 +25,11 @@ body {
   padding: 36px 28px 28px;
   text-align: center;
   box-shadow: 0 24px 60px -24px rgba(9, 9, 11, 0.25);
+  animation: card-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .icon {
   width: 64px;
@@ -68,7 +73,9 @@ button {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+  transition: transform 0.16s ease-out, background-color 0.18s ease, color 0.18s ease;
 }
+button:hover { opacity: 0.92; }
 button:active { transform: scale(0.99); }
 .note { margin-top: 16px; font-size: 12px; color: #a1a1aa; }
 @media (prefers-color-scheme: dark) {
@@ -81,5 +88,7 @@ button:active { transform: scale(0.99); }
 }
 @media (prefers-reduced-motion: reduce) {
   .dot { animation: none; }
+  .card { animation: none; }
+  button { transition: none; }
   button:active { transform: none; }
 }

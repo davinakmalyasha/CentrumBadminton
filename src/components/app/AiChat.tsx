@@ -313,7 +313,7 @@ export default function AiChat({
           const showRetry =
             !mine && (m.error || isErrorReply(m.text)) && i === messages.length - 1 && !pending;
           return (
-            <div key={i} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div key={i} className={`chat-bubble-in flex ${mine ? "justify-end" : "justify-start"}`}>
               {!mine && (
                 <span
                   aria-hidden="true"
@@ -347,7 +347,7 @@ export default function AiChat({
         })}
 
         {pending && (
-          <div className="flex justify-start">
+          <div className="chat-bubble-in flex justify-start">
             <span
               aria-hidden="true"
               className="mt-1 mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"

@@ -29,7 +29,7 @@ export default function PricingSection({
 
         <div className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2">
           {/* Day rate */}
-          <div className="rounded-3xl border border-sky-brand-200 bg-ice-100 p-7">
+          <div className="rounded-3xl border border-sky-brand-200 bg-ice-100 p-7 transition hover:-translate-y-0.5 hover:border-sky-brand-300 hover:shadow-md motion-reduce:transition-none">
             <Sun className="h-8 w-8 text-amber-500" strokeWidth={1.75} />
             <p className="mt-3 text-sm font-bold uppercase tracking-wide text-sky-brand-600">
               {t.pricing.dayRate}
@@ -48,7 +48,7 @@ export default function PricingSection({
           </div>
 
           {/* Evening rate */}
-          <div className="relative overflow-hidden rounded-3xl border border-accent-400/50 bg-navy-800 p-7 shadow-xl shadow-navy-800/15">
+          <div className="relative overflow-hidden rounded-3xl border border-accent-400/50 bg-navy-800 p-7 shadow-xl shadow-navy-800/15 transition hover:-translate-y-0.5 motion-reduce:transition-none">
             <span className="absolute right-4 top-4 rounded-full bg-accent-500 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
               Peak
             </span>

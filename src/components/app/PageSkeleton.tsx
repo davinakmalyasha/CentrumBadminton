@@ -20,7 +20,7 @@ export type PageSkeletonVariant =
   | "grid"
   | "chat";
 
-const block = "rounded-lg bg-zinc-200/80 motion-safe:animate-pulse dark:bg-zinc-800";
+const block = "manager-shimmer rounded-lg bg-zinc-200/80 dark:bg-zinc-800";
 
 /**
  * A single data value's placeholder — a number or a line of text — for
@@ -43,7 +43,7 @@ export function ValueBar({
   return (
     <span
       aria-hidden="true"
-      className={`inline-block rounded-md align-middle motion-safe:animate-pulse ${bg} ${className}`}
+      className={`manager-shimmer inline-block rounded-md align-middle ${bg} ${className}`}
     />
   );
 }

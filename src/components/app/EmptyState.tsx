@@ -3,6 +3,7 @@
 // reads on the server and pass the result here as a prop.
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AlertTriangle, Inbox } from "lucide-react";
 
 /**
  * Shared empty / unavailable states.
@@ -27,7 +28,13 @@ export function EmptyState({
   action?: { href: string; label: string };
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center dark:border-zinc-700 dark:bg-zinc-900">
+    <div className="manager-rise rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center dark:border-zinc-700 dark:bg-zinc-900">
+      <span
+        aria-hidden="true"
+        className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+      >
+        <Inbox className="h-5 w-5" strokeWidth={1.75} />
+      </span>
       <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{title}</p>
       <p className="mx-auto mt-1 max-w-sm text-xs text-zinc-500 dark:text-zinc-400">{body}</p>
       {action ? (
@@ -51,9 +58,15 @@ export function DataUnavailable({ detail }: { detail?: string }) {
   return (
     <div
       role="alert"
-      className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-500/10"
+      className="manager-rise rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-500/10"
     >
-      <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+      <p className="flex items-center gap-2 text-sm font-bold text-amber-900 dark:text-amber-200">
+        <span
+          aria-hidden="true"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300"
+        >
+          <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
+        </span>
         Data tidak bisa dimuat
       </p>
       <p className="mt-1 text-xs text-amber-800/80 dark:text-amber-200/80">

@@ -237,7 +237,7 @@ export default function AvailabilityBoard({
                 key={iso}
                 type="button"
                 onClick={() => pickDate(iso)}
-                className={`min-w-[76px] flex-shrink-0 rounded-2xl border px-4 py-3 text-center transition md:min-w-[84px] md:px-4 md:py-3.5 ${
+                className={`min-w-[76px] flex-shrink-0 rounded-2xl border px-4 py-3 text-center transition active:scale-[0.98] motion-reduce:transition-none md:min-w-[84px] md:px-4 md:py-3.5 ${
                   active
                     ? "border-sky-brand-500 bg-navy-800 text-white shadow-md"
                     : "border-sky-brand-200 bg-white text-navy-800 hover:border-sky-brand-300 hover:bg-ice-200"
@@ -279,7 +279,7 @@ export default function AvailabilityBoard({
         </div>
 
         {loadError && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+          <div className="landing-enter mt-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
             <span>
               {lang === "id"
                 ? busy.length === 0
@@ -329,7 +329,7 @@ export default function AvailabilityBoard({
                   {slots.map((s) => {
                     const selected = sel.includes(s.hour);
                     const base =
-                      "min-w-[72px] flex-shrink-0 rounded-xl border px-3 py-3 text-center transition select-none md:min-w-[80px] md:rounded-2xl md:px-3 md:py-3.5";
+                      "min-w-[72px] flex-shrink-0 rounded-xl border px-3 py-3 text-center transition select-none active:scale-[0.97] motion-reduce:transition-none md:min-w-[80px] md:rounded-2xl md:px-3 md:py-3.5";
                     let cls: string;
                     if (selected) {
                       cls = "border-sky-brand-600 bg-sky-brand-500 text-white shadow";
@@ -376,7 +376,7 @@ export default function AvailabilityBoard({
 
       {/* Sticky booking bar — informative preview: date, per-range rows, total jam & total harga */}
       {countSelected > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="landing-enter fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-navy-800/10 bg-navy-800 p-4 pl-4 shadow-2xl shadow-navy-800/30 md:max-w-2xl md:flex-row md:items-center">
             {/* Preview content */}
             <div className="min-w-0 flex-1">
@@ -439,7 +439,7 @@ export default function AvailabilityBoard({
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-accent-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-accent-600/30 transition hover:bg-accent-600 md:flex-none md:px-6"
+                className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-accent-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-accent-600/30 transition hover:bg-accent-600 active:scale-[0.98] motion-reduce:transition-none md:flex-none md:px-6"
               >
                 <MessageCircle className="h-4 w-4" />
                 {t.availability.bookWa}

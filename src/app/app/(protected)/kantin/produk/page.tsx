@@ -4,6 +4,7 @@ import { DataUnavailable, firstError } from "@/components/app/EmptyState";
 import KantinSubnav from "@/components/app/kantin/KantinSubnav";
 import { EditProductRow, NewProductForm } from "@/components/app/kantin/ProductForms";
 import { ValueBar } from "@/components/app/PageSkeleton";
+import { Inbox } from "lucide-react";
 
 export const metadata = { title: "Kantin · Produk · Centrum Manager" };
 
@@ -138,7 +139,7 @@ async function ProductList() {
             <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
               {cat}
             </p>
-            <ul className="space-y-2">
+            <ul className="manager-stagger space-y-2">
               {list.map((p) => (
                 <EditProductRow key={p.id} product={p} />
               ))}
@@ -146,7 +147,13 @@ async function ProductList() {
           </li>
         ))}
         {products.length === 0 && (
-          <li className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+          <li className="manager-rise rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+            <span
+              aria-hidden="true"
+              className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+            >
+              <Inbox className="h-5 w-5" strokeWidth={1.75} />
+            </span>
             Belum ada produk — tambah di form atas.
           </li>
         )}

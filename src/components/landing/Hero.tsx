@@ -55,7 +55,7 @@ export default function Hero({
       />
       <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-14 md:grid-cols-2 md:pb-24 md:pt-20">
         <div>
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-brand-200 bg-white px-3 py-1.5 text-xs font-semibold text-navy-700 shadow-sm">
+          <div className="landing-enter mb-5 inline-flex items-center gap-2 rounded-full border border-sky-brand-200 bg-white px-3 py-1.5 text-xs font-semibold text-navy-700 shadow-sm">
             <span
               className={`h-2 w-2 rounded-full ${
                 openNow ? "animate-pulse bg-emerald-500" : "bg-navy-800/30"
@@ -64,21 +64,21 @@ export default function Hero({
             {openNow ? t.hero.openNow : t.hero.closedNow}
           </div>
 
-          <h1 className="text-3xl font-black leading-[1.1] tracking-tight text-navy-900 sm:text-4xl md:text-6xl">
+          <h1 className="landing-enter landing-delay-1 text-3xl font-black leading-[1.1] tracking-tight text-navy-900 sm:text-4xl md:text-6xl">
             {t.hero.titleA}{" "}
             <span className="bg-gradient-to-r from-sky-brand-400 to-sky-brand-600 bg-clip-text text-transparent">
               {t.hero.titleB}
             </span>
           </h1>
 
-          <p className="mt-4 max-w-md text-base leading-relaxed text-navy-700/80 md:text-lg">
+          <p className="landing-enter landing-delay-2 mt-4 max-w-md text-base leading-relaxed text-navy-700/80 md:text-lg">
             {t.hero.subtitle}
           </p>
 
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <div className="landing-enter landing-delay-3 mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <a
               href="#jadwal"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent-500 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-accent-500/25 transition hover:bg-accent-600"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent-500 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-accent-500/25 transition hover:bg-accent-600 active:scale-[0.98] motion-reduce:transition-none"
             >
               <Shuttlecock className="h-4 w-4" />
               {t.hero.ctaBook}
@@ -87,14 +87,14 @@ export default function Hero({
               href={waLink(t.hero.waIntro)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-brand-300 bg-white px-6 py-3.5 text-sm font-bold text-navy-800 transition hover:bg-ice-100"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-brand-300 bg-white px-6 py-3.5 text-sm font-bold text-navy-800 transition hover:bg-ice-100 active:scale-[0.98] motion-reduce:transition-none"
             >
               <MessageCircle className="h-4 w-4" />
               {t.hero.ctaWa}
             </a>
           </div>
 
-          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="landing-enter landing-delay-4 mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
             <div className="flex items-center gap-2">
               <Stars score={rating.score} />
               <span className="text-sm font-bold text-navy-800">
@@ -115,7 +115,7 @@ export default function Hero({
         {/* Venue photos — from the Google Maps listing, self-hosted as
             optimized WebPs instead of hotlinking Google's CDN. Rotates
             every ~2s (see HeroSlideshow); first slide is the LCP. */}
-        <div className="relative mx-auto w-full max-w-md md:max-w-none">
+        <div className="landing-enter landing-delay-2 relative mx-auto w-full max-w-md md:max-w-none">
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-sky-brand-200 bg-ice-100 shadow-2xl shadow-navy-800/10">
             <HeroSlideshow
               dotLabel={t.hero.slideshowLabel}

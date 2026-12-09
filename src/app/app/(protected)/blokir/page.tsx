@@ -121,7 +121,7 @@ async function BlokirData() {
             body="Kalau ada lapangan yang perlu diperbaiki atau disewa untuk acara pribadi, blokir di sini — booking pada jam itu akan ditolak."
           />
         ) : (
-          <ul className="space-y-2">
+          <ul className="manager-stagger space-y-2">
             {blocks.map((b) => {
               const d = new Intl.DateTimeFormat("id-ID", {
                 weekday: "short",
