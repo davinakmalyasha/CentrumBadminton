@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { buildXlsx, XLSX_MIME } from "@/lib/xlsx";
 import { createClient, proxyFetch } from "@/lib/proxy/client";
 import { monthEndExclusive, monthStart } from "@/lib/months";
@@ -192,6 +192,12 @@ function time(iso: string | undefined | null): string {
 }
 
 export async function GET(request: Request) {
+  // Authenticated, per-user export: never prerender. Without this
+  // opt-out, `next build` executes the handler during prerender and
+  // fails in environments where NEXT_PUBLIC_PROXY_URL is not set
+  // (e.g. Vercel Preview) — production builds silently passed only
+  // because the variable happened to be present.
+  await connection();
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
   const user = authData.user;

@@ -21,6 +21,15 @@
 //      path separator.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The export route calls next/server's connection() to opt out of
+// prerendering; in unit tests the handler is invoked directly, outside
+// a request scope, where connection() throws. Stub it to a no-op and
+// keep the real NextResponse implementation.
+vi.mock("next/server", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("next/server")>();
+  return { ...mod, connection: vi.fn(async () => {}) };
+});
 import { GET } from "@/app/api/reports/download/[token]/route";
 import { GET as exportGET } from "@/app/api/reports/export/route";
 

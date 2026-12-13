@@ -43,8 +43,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
 async function AppLayoutContent({ children }: { children: React.ReactNode }) {
   await connection();
-  // CSP is generated per request in src/proxy.ts. Our pre-paint theme
-  // script is inline, so it needs the same nonce as Next's own scripts.
+  // CSP is generated per request in src/proxy.ts. script-src allows
+  // 'unsafe-inline' (no script nonce by design — see src/proxy.ts), so
+  // this pre-paint theme script runs inline without a nonce; the
+  // nonce prop below is harmless and kept for the style nonce flow.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
