@@ -22,8 +22,8 @@ Browser
 ```
 
 - Semua request terautentikasi melewati server Next.js. Cookie sesi (`__Host-proxy_session` di production) bersifat **httpOnly** dan tidak pernah dibaca oleh JavaScript browser.
-- `src/lib/proxy/` adalah satu-satunya lapisan yang tahu kontrak HTTP AgentsProxy.
-- Route API Next.js hanya menjadi same-origin shim untuk kebutuhan browser (availability, chat publik, push subscription, download laporan).
+- Kontrak HTTP AgentsProxy terutama hidup di `src/lib/proxy/`; shim API di `src/app/api/` juga membangun URL proxy langsung untuk kasus khusus (availability, landing-chat, health, reports/export, download).
+- Route API Next.js hanya menjadi same-origin shim untuk kebutuhan browser (availability, chat publik, push subscription, download laporan, reports/export, health).
 
 ## Stack
 
@@ -62,8 +62,8 @@ Browser
 
 ### Prasyarat
 
-- Node.js **26** (sesuai `.nvmrc` dan `engines` di `package.json`)
-- npm (bawaan dari Node.js 26)
+- Node.js **>=26** (pin `.nvmrc` = 26; `engines.node` = `>=26`, CI memakai `.nvmrc`)
+- npm **>=10** (bawaan Node.js 26 sudah memenuhi)
 - AgentsProxy berjalan di `http://localhost:8080` (lihat repo backend)
 
 ### 1. Install & konfigurasi
@@ -111,14 +111,17 @@ Setelah owner ada, akun pegawai dibuat dari **Pengaturan → Staf → Buat Akun 
 |---|---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | ya | production | Canonical URL untuk metadata, sitemap, OG |
 | `NEXT_PUBLIC_PROXY_URL` | ya | ya | Origin AgentsProxy, tanpa trailing slash |
-| `NEXT_PUBLIC_TENANT_ID` | ya | ya | Tenant slug (`centrum`) |
-| `NEXT_PUBLIC_PROXY_EXPECTED_ORIGIN` | ya | production | Pin origin produksi; request gagal jika `NEXT_PUBLIC_PROXY_URL` tidak cocok (mencegah staging terpakai di produksi). |
+| `NEXT_PUBLIC_TENANT_ID` | ya | default `centrum` | Tenant slug; kosong berarti `centrum` (`src/lib/env.ts`) |
+| `NEXT_PUBLIC_PROXY_EXPECTED_ORIGIN` | ya | production (disarankan) | Pin origin produksi; **jika di-set**, request gagal jika `NEXT_PUBLIC_PROXY_URL` tidak cocok (mencegah staging terpakai di produksi). Tanpa pin ini tidak ada enforcement. |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | ya | opsional | Public key Web Push; private key ada di backend |
 | `GOOGLE_PLACES_API_KEY` | tidak | opsional | Rating Google live |
 | `GOOGLE_PLACE_ID` | tidak | opsional | Place ID venue |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | tidak | opsional | Rate limit terdistribusi (Upstash REST) |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | tidak | opsional | Alternatif Vercel KV/Upstash |
 | `E2E_OWNER_EMAIL` / `E2E_OWNER_PASSWORD` | tidak | opsional | Hanya untuk script E2E |
+| `PROXY_CLIENT_TOKEN` | tidak | opsional | Hanya script Node (`provision-owner.mjs`); jangan pernah di browser |
+| `E2E_BASE_URL` | tidak | opsional | Base URL script E2E kantin (`scripts/kantin-e2e.mjs`) |
+| `REDIS_REST_URL` / `REDIS_REST_TOKEN` | tidak | opsional | Fallback nama variabel Upstash REST di limiter (`src/lib/ratelimit.ts`) |
 
 `NEXT_PUBLIC_*` di-inline ke bundle browser. **Jangan pernah** menaruh service-role key, JWT private key, database URL, atau LLM API key di sana.
 
@@ -137,10 +140,13 @@ Setelah owner ada, akun pegawai dibuat dari **Pengaturan → Staf → Buat Akun 
 | `npm run check` | Typecheck + lint + test |
 | `node scripts/kantin-e2e.mjs` | E2E kantin terhadap proxy lokal |
 | `node scripts/promote-owner.mjs <email>` | Promosikan user menjadi owner (butuh kredensial owner) |
+| `node scripts/provision-owner.mjs` | Provision owner pertama ke proxy (butuh `PROXY_CLIENT_TOKEN`) |
+| `node scripts/generate-icons.mjs` | Generate ikon PWA dari aset sumber |
+| `node scripts/make-logo-badge.mjs` | Generate badge logo dari aset sumber |
 
 ## Autentikasi & Sesi
 
-- Login email+password ke `POST /v1/auth/login` milik AgentsProxy.
+- Login email+password ke `POST /v1/auth/login` milik AgentsProxy. Alur MFA (challenge saat login, enrollment, recovery codes) ditangani connector di `src/lib/proxy/client.ts` dan UI di area `/app` — backend tetap otoritasnya.
 - Token disimpan di cookie `__Host-proxy_session` di production: `httpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, prioritas tinggi, berlaku 7 hari. Nama lama `proxy_session` masih dibaca sebagai fallback agar deploy tidak memaksa semua staf login ulang; login baru selalu menulis cookie `__Host-`.
 - `src/proxy.ts` melakukan redirect optimistis; validasi sesi sebenarnya ada di `(protected)/layout.tsx` lewat `GET /v1/auth/me`.
 - Backend down **tidak** dianggap logout. Halaman menampilkan error yang jujur, bukan mengarahkan ke login.
@@ -174,11 +180,26 @@ Setelah owner ada, akun pegawai dibuat dari **Pengaturan → Staf → Buat Akun 
 
 Deploy dari repo terpisah. Variabel yang dibutuhkan backend antara lain `DATABASE_URL`, `REDIS_URL`, `LLM_API_KEY`, `ADMIN_API_KEY`, dan VAPID private key. **Jangan** menyalin nilai-nilai itu ke repo ini.
 
+## Batasan yang disengaja & backlog performa
+
+Diselamatkan dari `docs/PERFORMANCE.md` + `docs/archive/PRD-v1.md` (dihapus di
+`docs/stale-cleanup`; baseline angkanya basi, backlog di bawah ini masih
+terbuka per audit cleanup — verifikasi sebelum dikerjakan):
+
+- **Bukan tujuan (sengaja):** payment gateway mandiri, akun pelanggan publik,
+  multi-venue, aplikasi mobile native. Scope produk ada di kode (`src/lib/constants.ts`, README fitur).
+- **Metode ukur:** `npm run analyze` untuk bundle; ukur sebelum/sesudah setiap perubahan performa.
+- **Backlog performa terbuka:** Lighthouse rutin di CI (belum ada); cold TTFB landing
+  (masih `connection()` + `cache: "no-store"`); ganti polling availability 5 detik
+  dengan SSE/WS; TTL cache untuk courts/pricing; dynamic import `KantinPos`/`BookingForm`;
+  virtualisasi list panjang; batching N+1 item penjualan di reports/export (backend).
+- **Target mutu historis:** Lighthouse ≥90 (dari PRD v1, belum dijadikan gate CI).
+
 ## Keamanan
 
 - Jangan commit `.env.local`, token, password, private key, atau dump database.
 - Repo ini public. Gunakan **GitHub private vulnerability reporting** untuk melaporkan celah — lihat [SECURITY.md](SECURITY.md).
-- CSP dihasilkan per request di `src/proxy.ts`; `script-src` sengaja memakai `'self' 'unsafe-inline'` karena kombinasi nonce/'strict-dynamic' merusak hydration dengan Cache Components, sedangkan `style-src` tetap memakai nonce. `style-src-attr 'unsafe-inline'` diizinkan untuk style attribute dinamis (lebar progress/timeline). HSTS, `X-Frame-Options`, `nosniff`, COOP/CORP, dan header lain diatur di `next.config.ts`.
+- CSP dihasilkan per request di `src/proxy.ts`; `script-src` sengaja memakai `'self' 'unsafe-inline'` karena kombinasi nonce/'strict-dynamic' merusak hydration dengan Cache Components, sedangkan `style-src` tetap memakai nonce. `style-src-attr 'unsafe-inline'` diizinkan untuk style attribute dinamis (lebar progress/timeline). Catatan dev: `script-src` mendapat `'unsafe-eval'` dan policy dikirim sebagai `Content-Security-Policy-Report-Only`. `connect-src` sengaja hanya `'self'` (+ localhost khusus dev) — origin proxy tidak termasuk, jadi browser tidak bisa memanggil AgentsProxy langsung. HSTS, `X-Frame-Options`, `nosniff`, COOP/CORP, dan header lain diatur di `next.config.ts`.
 - Halaman `/app` mengirim `Cache-Control: private, no-store` dan `X-Robots-Tag: noindex` agar HTML staf tidak tersimpan di cache bersama.
 - Push subscription memakai same-origin check sebelum meneruskan request ke backend.
 - Semua ekspor CSV/XLSX dilindungi dari formula injection.

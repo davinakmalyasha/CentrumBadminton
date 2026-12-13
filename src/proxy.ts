@@ -1,9 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  LEGACY_SESSION_COOKIE,
-  PROXY_URL,
-  SESSION_COOKIE,
-} from "@/lib/env";
+import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/env";
 
 const APP_PREFIX = "/app";
 const LOGIN_PATH = "/app/login";
@@ -20,14 +16,18 @@ const isDevelopment = process.env.NODE_ENV === "development";
  * widget). 'self' still blocks third-party scripts; 'unsafe-inline' is the
  * price of a cached shell, and the nonce machinery stays for style-src.
  *
- * style-src keeps 'unsafe-inline' because the app uses a handful of inline
- * style attributes (progress widths, timeline heights). Those are governed
- * by style-src and cannot be nonce'd.
+ * style elements get the nonce; inline style *attributes* (progress
+ * widths, timeline heights) cannot be nonce'd and are covered by the
+ * separate style-src-attr 'unsafe-inline' instead.
  */
 function contentSecurityPolicy(nonce: string): string {
+  // Browser code only ever fetches same-origin /api shims (see
+  // src/lib/proxy/browser.ts) — the proxy origin is deliberately NOT
+  // in connect-src, so "browser never calls AgentsProxy directly" is
+  // enforced by policy, not just convention. The localhost entries
+  // below are dev-only (and dev sends Report-Only anyway).
   const connectSrc = [
     "'self'",
-    PROXY_URL,
     ...(isProduction
       ? []
       : ["http://localhost:8080", "http://127.0.0.1:8080", "ws://localhost:3000"]),
@@ -73,7 +73,8 @@ export async function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
-  // Next parses this request header to apply the nonce to framework scripts.
+  // The nonce is consumed by style elements (see contentSecurityPolicy);
+  // script-src has no nonce by design (see the header comment above).
   requestHeaders.set("Content-Security-Policy", policy);
 
   const responseHeader = isProduction

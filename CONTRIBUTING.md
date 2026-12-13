@@ -4,7 +4,7 @@ Terima kasih sudah membantu. Repository ini adalah aplikasi produksi, jadi utama
 
 ## Sebelum Mulai
 
-- Node.js 20.9+ (disarankan 22 LTS) dan npm 10+.
+- Node.js >=26 (lihat `.nvmrc` dan `engines` di `package.json`; CI memakai `.nvmrc`) dan npm >=10.
 - Salin `.env.local.example` menjadi `.env.local` dan isi nilainya. Jangan pernah commit `.env.local`.
 - Backend AgentsProxy harus berjalan untuk pengujian manual.
 

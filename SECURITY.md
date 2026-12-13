@@ -42,12 +42,12 @@ Out of scope:
 - [ ] Set `NEXT_PUBLIC_SITE_URL` to the canonical HTTPS domain.
 - [ ] Keep the session cookie `Secure`, `httpOnly`, and `SameSite=Lax` (the code does this automatically in production).
 - [ ] Terminate TLS at the edge and keep HSTS enabled.
-- [ ] Configure AgentsProxy CORS to allow only the frontend origin.
+- [ ] Browser tidak memanggil AgentsProxy langsung (semua lewat server Next.js + cookie httpOnly), jadi CORS origin frontend tidak perlu dikonfigurasi; jangan membuka CORS proxy tanpa kebutuhan nyata.
 - [ ] Rotate owner/staff passwords and API keys on a schedule; use a password manager.
 - [ ] Keep `LLM_API_KEY`, `ADMIN_API_KEY`, `DATABASE_URL`, `REDIS_URL`, and VAPID **private** keys only in the backend environment.
 - [ ] Keep GitHub secret scanning + push protection, Dependabot alerts, and private vulnerability reporting enabled.
 - [ ] Configure `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or Vercel KV equivalents) for distributed rate limiting; without them the local fallback is per-instance.
-- [ ] Keep nonce CSP, `__Host-` session cookie, and `Cache-Control: private, no-store` on `/app` enabled.
+- [ ] Keep the CSP in `src/proxy.ts` as-is (`script-src 'self' 'unsafe-inline'` — nonce/'strict-dynamic' untuk script sengaja tidak dipakai karena merusak hydration Cache Components; `style-src` tetap memakai nonce), `__Host-` session cookie, and `Cache-Control: private, no-store` on `/app` enabled.
 - [ ] Run `npm run check` and `npm audit --omit=dev` before each release.
 - [ ] Monitor `GET /api/health` and alert when it returns `503`.
 
