@@ -62,8 +62,8 @@ Browser
 
 ### Prasyarat
 
-- Node.js **20.9+** (disarankan 22 LTS)
-- npm 10+
+- Node.js **26** (sesuai `.nvmrc` dan `engines` di `package.json`)
+- npm (bawaan dari Node.js 26)
 - AgentsProxy berjalan di `http://localhost:8080` (lihat repo backend)
 
 ### 1. Install & konfigurasi
@@ -166,7 +166,7 @@ Setelah owner ada, akun pegawai dibuat dari **Pengaturan → Staf → Buat Akun 
    - `NEXT_PUBLIC_TENANT_ID=centrum`
    - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (jika push aktif)
    - `GOOGLE_PLACES_API_KEY`, `GOOGLE_PLACE_ID` (opsional)
-3. Pastikan AgentsProxy mengizinkan origin frontend (CORS) dan cookie sesi bisa dikirim.
+3. Browser tidak memanggil AgentsProxy langsung — semua traffic lewat server Next.js (Server Actions/route shim) dengan cookie sesi httpOnly, jadi konfigurasi CORS origin frontend tidak diperlukan.
 4. Cek `GET /api/health` — harus `200` dengan `"status":"ok"`.
 5. Set custom domain, lalu perbarui `NEXT_PUBLIC_SITE_URL` dan redeploy.
 
@@ -178,7 +178,7 @@ Deploy dari repo terpisah. Variabel yang dibutuhkan backend antara lain `DATABAS
 
 - Jangan commit `.env.local`, token, password, private key, atau dump database.
 - Repo ini public. Gunakan **GitHub private vulnerability reporting** untuk melaporkan celah — lihat [SECURITY.md](SECURITY.md).
-- CSP nonce per request dihasilkan di `src/proxy.ts`; production memakai `script-src 'nonce-…' 'strict-dynamic'` dan `style-src 'nonce-…'`. Hanya `style-src-attr 'unsafe-inline'` yang diizinkan untuk style attribute dinamis (lebar progress/timeline). HSTS, `X-Frame-Options`, `nosniff`, COOP/CORP, dan header lain diatur di `next.config.ts`.
+- CSP dihasilkan per request di `src/proxy.ts`; `script-src` sengaja memakai `'self' 'unsafe-inline'` karena kombinasi nonce/'strict-dynamic' merusak hydration dengan Cache Components, sedangkan `style-src` tetap memakai nonce. `style-src-attr 'unsafe-inline'` diizinkan untuk style attribute dinamis (lebar progress/timeline). HSTS, `X-Frame-Options`, `nosniff`, COOP/CORP, dan header lain diatur di `next.config.ts`.
 - Halaman `/app` mengirim `Cache-Control: private, no-store` dan `X-Robots-Tag: noindex` agar HTML staf tidak tersimpan di cache bersama.
 - Push subscription memakai same-origin check sebelum meneruskan request ke backend.
 - Semua ekspor CSV/XLSX dilindungi dari formula injection.
@@ -209,14 +209,11 @@ src/
 │   └── ...                  # Domain logic (availability, pricing, kantin, dll.)
 └── proxy.ts                 # Optimistic /app auth gate (Next proxy/middleware)
 assets/                      # Source logo (tidak di-deploy)
-docs/                        # arsip PRD & catatan performa
 public/                      # Hanya aset yang disajikan
 ```
 
 ## Dokumen
 
-- [PRD arsip v1](docs/archive/PRD-v1.md) — requirement produk awal; arsitektur Supabase/Gemini sudah digantikan AgentsProxy.
-- [Performance notes](docs/PERFORMANCE.md) — baseline bundle + cara mengukur.
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
 ## Troubleshooting
